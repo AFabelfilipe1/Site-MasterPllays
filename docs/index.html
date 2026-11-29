@@ -7,7 +7,13 @@
     <meta name="description" content="MasterPllays — games, vídeos, lives e projetos." />
     <link rel="icon" type="image/jpeg" href="/Site-MasterPllays/masterpllays-logo.jpg" />
     <title>MasterPllays</title>
-    <script type="module" crossorigin src="/Site-MasterPllays/assets/index-DbA7FOuc.js"></script>
+    <script>
+      const redirect = new URLSearchParams(window.location.search).get('redirect');
+      if (redirect && redirect.startsWith('/Site-MasterPllays/')) {
+        window.history.replaceState(null, '', redirect);
+      }
+    </script>
+    <script type="module" crossorigin src="/Site-MasterPllays/assets/index-DWXsnIA4.js"></script>
     <link rel="stylesheet" crossorigin href="/Site-MasterPllays/assets/index-DzJX9RaO.css">
   </head>
   <body>
