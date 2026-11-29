@@ -51,9 +51,11 @@ const Header: React.FC = () => {
             className="group flex items-center gap-3"
             aria-label="MasterPllays - Página inicial"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-red-500 to-rose-700 text-lg font-black text-white shadow-lg shadow-red-950/40 transition-transform group-hover:scale-105 md:h-10 md:w-10 md:text-xl">
-              M
-            </span>
+            <img
+              src={`${import.meta.env.BASE_URL}masterpllays-logo.jpg`}
+              alt=""
+              className="h-9 w-9 rounded-xl object-cover shadow-lg shadow-red-950/40 transition-transform group-hover:scale-105 md:h-10 md:w-10"
+            />
             <span className="text-lg font-bold tracking-tight text-white md:text-xl">
               MasterPllays
             </span>

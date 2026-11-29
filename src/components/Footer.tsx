@@ -102,9 +102,11 @@ export default function Footer() {
               className="inline-flex items-center gap-3"
               aria-label="MasterPllays — início"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-red-500 to-rose-700 font-black text-white">
-                M
-              </span>
+              <img
+                src={`${import.meta.env.BASE_URL}masterpllays-logo.jpg`}
+                alt=""
+                className="h-9 w-9 rounded-xl object-cover"
+              />
               <span className="font-bold tracking-tight">MasterPllays</span>
             </Link>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-gray-500">
