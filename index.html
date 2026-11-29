@@ -7,6 +7,12 @@
     <meta name="description" content="MasterPllays — games, vídeos, lives e projetos." />
     <link rel="icon" type="image/jpeg" href="%BASE_URL%masterpllays-logo.jpg" />
     <title>MasterPllays</title>
+    <script>
+      const redirect = new URLSearchParams(window.location.search).get('redirect');
+      if (redirect && redirect.startsWith('/Site-MasterPllays/')) {
+        window.history.replaceState(null, '', redirect);
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
