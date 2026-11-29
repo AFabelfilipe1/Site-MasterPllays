@@ -9,10 +9,12 @@ const About: React.FC = () => {
 
         {/* Hero */}
         <section className="mb-20 text-center">
-          <div className="mx-auto mb-8 flex h-28 w-28 items-center justify-center rounded-full border border-red-500/30 bg-gradient-to-br from-red-500 to-red-900 shadow-2xl shadow-red-950/40 sm:h-36 sm:w-36">
-            <span className="text-6xl font-black tracking-tight sm:text-7xl">
-              M
-            </span>
+          <div className="mx-auto mb-8 flex h-28 w-28 items-center justify-center overflow-hidden rounded-full border border-red-500/30 bg-gradient-to-br from-red-500 to-red-900 shadow-2xl shadow-red-950/40 sm:h-36 sm:w-36">
+            <img
+              src={`${import.meta.env.BASE_URL}masterpllays-logo.jpg`}
+              alt="Logo MasterPllays"
+              className="h-full w-full rounded-full object-contain"
+            />
           </div>
 
           <span className="mb-4 inline-block rounded-full border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-semibold text-red-400">
