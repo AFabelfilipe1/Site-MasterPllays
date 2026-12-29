@@ -11,6 +11,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
@@ -34,6 +35,7 @@ export function subscribeToComments(
 ): Unsubscribe {
   const commentsQuery = query(
     commentsCollection(videoId),
+    where('status', '==', 'visible'),
     orderBy('createdAt', 'asc'),
   );
 

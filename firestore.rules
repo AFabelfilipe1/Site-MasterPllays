@@ -10,17 +10,375 @@ service cloud.firestore {
       return signedIn() && request.auth.token.admin == true;
     }
 
-    match /videos/{videoId}/comments/{commentId} {
-      // Os comentários publicados são públicos para leitura.
+    match /catalogMeta/current {
+      allow get: if resource == null || resource.data.status == 'ready';
+      allow list, write: if false;
+    }
+
+    match /videos/{videoId} {
+      allow get, list: if resource.data.status == 'published'
+        && resource.data.playbackValidated == true;
+      allow create, update, delete: if false;
+    }
+
+    match /categories/{categoryId} {
+      allow get, list: if resource.data.active == true;
+      allow create, update, delete: if false;
+    }
+
+    match /subcategories/{subcategoryId} {
+      allow get, list: if resource.data.active == true;
+      allow create, update, delete: if false;
+    }
+
+    match /games/{gameId} {
+      allow get, list: if resource.data.active == true;
+      allow create, update, delete: if false;
+    }
+
+    match /playlists/{playlistId} {
+      allow get, list: if resource.data.status == 'published'
+        && resource.data.playlistValidated == true;
+      allow create, update, delete: if false;
+    }
+
+    match /seasons/{seasonId} {
+      allow get, list: if get(/databases/$(database)/documents/playlists/$(resource.data.playlistId)).data.status == 'published'
+        && get(/databases/$(database)/documents/playlists/$(resource.data.playlistId)).data.playlistValidated == true;
+      allow create, update, delete: if false;
+    }
+
+    match /episodes/{episodeId} {
+      allow get, list: if get(/databases/$(database)/documents/playlists/$(resource.data.playlistId)).data.status == 'published'
+        && get(/databases/$(database)/documents/playlists/$(resource.data.playlistId)).data.playlistValidated == true
+        && get(/databases/$(database)/documents/videos/$(resource.data.videoId)).data.status == 'published'
+        && get(/databases/$(database)/documents/videos/$(resource.data.videoId)).data.playbackValidated == true;
+      allow create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow read, write: if signedIn() && request.auth.uid == userId;
+
+      match /profiles/{profileId} {
+        allow read: if signedIn() && request.auth.uid == userId;
+        allow create, update: if signedIn()
+          && request.auth.uid == userId
+          && request.resource.data.keys().hasOnly([
+            'id', 'name', 'avatar', 'birthDate', 'ageClassification',
+            'personalizationEnabled', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.id == profileId
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 50
+          && request.resource.data.avatar is string
+          && request.resource.data.avatar.size() <= 20
+          && request.resource.data.birthDate is string
+          && request.resource.data.birthDate.size() == 10
+          && request.resource.data.ageClassification in ['Criança', 'Adolescente', 'Adulto']
+          && request.resource.data.personalizationEnabled is bool
+          && request.resource.data.createdAt is number
+          && request.resource.data.updatedAt is number;
+        allow delete: if signedIn() && request.auth.uid == userId;
+
+        match /favorites/{videoId} {
+          allow read: if signedIn() && request.auth.uid == userId;
+          allow create, update: if signedIn()
+            && request.auth.uid == userId
+            && request.resource.data.keys().hasOnly(['videoId', 'updatedAt'])
+            && request.resource.data.videoId == videoId
+            && request.resource.data.updatedAt is number;
+          allow delete: if signedIn() && request.auth.uid == userId;
+        }
+
+        match /collections/{collectionId} {
+          allow read: if signedIn() && request.auth.uid == userId;
+          allow create, update: if signedIn()
+            && request.auth.uid == userId
+            && request.resource.data.keys().hasOnly([
+              'id', 'name', 'description', 'videoIds', 'createdAt', 'updatedAt'
+            ])
+            && request.resource.data.id == collectionId
+            && request.resource.data.name is string
+            && request.resource.data.name.size() > 0
+            && request.resource.data.name.size() <= 80
+            && request.resource.data.description is string
+            && request.resource.data.description.size() <= 300
+            && request.resource.data.videoIds is list
+            && request.resource.data.videoIds.size() <= 500
+            && request.resource.data.createdAt is number
+            && request.resource.data.updatedAt is number;
+          allow delete: if signedIn() && request.auth.uid == userId;
+        }
+
+        match /history/{videoId} {
+          allow read: if signedIn() && request.auth.uid == userId;
+          allow create, update: if signedIn()
+            && request.auth.uid == userId
+            && request.resource.data.keys().hasOnly([
+              'videoId', 'positionSeconds', 'durationSeconds',
+              'progressPercent', 'completed', 'updatedAt'
+            ])
+            && request.resource.data.videoId == videoId
+            && request.resource.data.positionSeconds is number
+            && request.resource.data.positionSeconds >= 0
+            && request.resource.data.durationSeconds is number
+            && request.resource.data.durationSeconds >= 0
+            && request.resource.data.progressPercent is number
+            && request.resource.data.progressPercent >= 0
+            && request.resource.data.progressPercent <= 100
+            && request.resource.data.completed is bool
+            && request.resource.data.updatedAt is number;
+          allow delete: if signedIn() && request.auth.uid == userId;
+        }
+
+        match /clip-favorites/{contentId} {
+          allow read: if signedIn() && request.auth.uid == userId;
+          allow create, update: if signedIn()
+            && request.auth.uid == userId
+            && request.resource.data.keys().hasOnly(['contentId', 'kind', 'updatedAt'])
+            && request.resource.data.contentId == contentId
+            && request.resource.data.kind == 'clip'
+            && request.resource.data.updatedAt is number;
+          allow delete: if signedIn() && request.auth.uid == userId;
+        }
+
+        match /story-favorites/{contentId} {
+          allow read: if signedIn() && request.auth.uid == userId;
+          allow create, update: if signedIn()
+            && request.auth.uid == userId
+            && request.resource.data.keys().hasOnly(['contentId', 'kind', 'updatedAt'])
+            && request.resource.data.contentId == contentId
+            && request.resource.data.kind == 'story'
+            && request.resource.data.updatedAt is number;
+          allow delete: if signedIn() && request.auth.uid == userId;
+        }
+
+        match /notifications/{notificationId} {
+          allow read: if signedIn() && request.auth.uid == userId;
+          allow create: if false;
+          allow update: if signedIn()
+            && request.auth.uid == userId
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['read', 'updatedAt'])
+            && request.resource.data.read is bool
+            && request.resource.data.updatedAt is number;
+          allow delete: if signedIn() && request.auth.uid == userId;
+        }
+
+        match /notificationPreferences/{settingsId} {
+          allow read: if signedIn() && request.auth.uid == userId;
+          allow create, update: if signedIn()
+            && request.auth.uid == userId
+            && settingsId == 'settings'
+            && request.resource.data.keys().hasAll([
+              'lives', 'videos', 'episodes', 'clips', 'stories',
+              'announcements', 'reportResults'
+            ])
+            && request.resource.data.keys().hasOnly([
+              'lives', 'videos', 'episodes', 'clips', 'stories',
+              'announcements', 'reportResults'
+            ])
+            && request.resource.data.lives is bool
+            && request.resource.data.videos is bool
+            && request.resource.data.episodes is bool
+            && request.resource.data.clips is bool
+            && request.resource.data.stories is bool
+            && request.resource.data.announcements is bool
+            && request.resource.data.reportResults is bool;
+          allow delete: if false;
+        }
+
+        match /clipCollections/{collectionId} {
+          allow read: if signedIn() && request.auth.uid == userId;
+          allow create, update: if signedIn()
+            && request.auth.uid == userId
+            && request.resource.data.keys().hasOnly([
+              'id', 'name', 'description', 'clipIds', 'visibility',
+              'createdAt', 'updatedAt'
+            ])
+            && request.resource.data.id == collectionId
+            && request.resource.data.name is string
+            && request.resource.data.name.size() > 0
+            && request.resource.data.name.size() <= 80
+            && request.resource.data.description is string
+            && request.resource.data.description.size() <= 300
+            && request.resource.data.clipIds is list
+            && request.resource.data.clipIds.size() <= 500
+            && request.resource.data.visibility in ['private', 'public'];
+          allow delete: if signedIn() && request.auth.uid == userId;
+        }
+      }
+    }
+
+    function canPublishShortContent() {
+      return signedIn()
+        && (request.auth.token.admin == true
+          || (request.auth.token.liveManager == true
+            && exists(/databases/$(database)/documents/liveAuthorizations/$(request.auth.uid))
+            && get(/databases/$(database)/documents/liveAuthorizations/$(request.auth.uid)).data.status == 'approved'));
+    }
+
+    match /shortContent/{contentId} {
+      allow read: if isAdmin() || resource.data.status == 'published';
+      allow create: if canPublishShortContent()
+        && request.resource.data.keys().hasOnly([
+          'id', 'kind', 'title', 'description', 'creatorId', 'creatorName',
+          'game', 'thumbnailUrl', 'mediaUrl', 'aspectRatio',
+          'durationSeconds', 'publishedAt', 'status', 'likes'
+        ])
+        && request.resource.data.id == contentId
+        && request.resource.data.creatorId == request.auth.uid
+        && request.resource.data.status == 'pending_validation'
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 1000
+        && request.resource.data.mediaUrl is string
+        && request.resource.data.durationSeconds is number
+        && request.resource.data.durationSeconds >= 1
+        && ((request.resource.data.kind == 'clip'
+          && request.resource.data.aspectRatio == '16:9'
+          && request.resource.data.durationSeconds <= 300)
+          || (request.resource.data.kind == 'story'
+            && request.resource.data.aspectRatio == '9:16'
+            && request.resource.data.durationSeconds <= 180));
+      allow update: if isAdmin()
+        || (signedIn()
+          && resource.data.creatorId == request.auth.uid
+          && canPublishShortContent()
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['title', 'description', 'game', 'thumbnailUrl']));
+      allow delete: if isAdmin()
+        || (signedIn()
+          && resource.data.creatorId == request.auth.uid
+          && canPublishShortContent());
+
+      match /comments/{commentId} {
+        allow read: if isAdmin()
+          || (resource.data.status == 'visible'
+            && exists(/databases/$(database)/documents/shortContent/$(contentId))
+            && get(/databases/$(database)/documents/shortContent/$(contentId)).data.status == 'published');
+        allow create: if signedIn()
+          && exists(/databases/$(database)/documents/shortContent/$(contentId))
+          && get(/databases/$(database)/documents/shortContent/$(contentId)).data.status == 'published'
+          && request.resource.data.keys().hasOnly([
+            'id', 'contentId', 'authorId', 'authorName', 'text',
+            'parentId', 'createdAt', 'status'
+          ])
+          && request.resource.data.contentId == contentId
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.authorName is string
+          && request.resource.data.authorName.size() <= 80
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000
+          && (request.resource.data.parentId == null
+            || (request.resource.data.parentId is string
+              && exists(/databases/$(database)/documents/shortContent/$(contentId)/comments/$(request.resource.data.parentId))
+              && get(/databases/$(database)/documents/shortContent/$(contentId)/comments/$(request.resource.data.parentId)).data.status == 'visible'
+              && get(/databases/$(database)/documents/shortContent/$(contentId)/comments/$(request.resource.data.parentId)).data.contentId == contentId))
+          && request.resource.data.status == 'visible';
+        allow update: if isAdmin()
+          || (signedIn()
+            && resource.data.authorId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['text', 'createdAt']));
+        allow delete: if isAdmin()
+          || (signedIn() && resource.data.authorId == request.auth.uid);
+      }
+
+      match /likes/{userId} {
+        allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
+        allow create: if signedIn()
+          && request.auth.uid == userId
+          && get(/databases/$(database)/documents/shortContent/$(contentId)).data.status == 'published';
+        allow delete: if signedIn() && request.auth.uid == userId;
+        allow update: if false;
+      }
+    }
+
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'id', 'targetType', 'targetId', 'reporterId',
+          'reason', 'status', 'createdAt'
+        ])
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.targetType in ['clip', 'story', 'comment', 'reply']
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.reason.size() <= 500
+        && request.resource.data.status == 'pending';
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /liveAuthorizations/{authorizationId} {
+      allow read: if isAdmin()
+        || (signedIn() && request.auth.uid == authorizationId);
+      allow create: if signedIn()
+        && request.auth.uid == authorizationId
+        && request.resource.data.keys().hasOnly([
+          'id', 'userId', 'status', 'requestedAt', 'reviewedAt', 'channelId'
+        ])
+        && request.resource.data.id == authorizationId
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update, delete: if isAdmin();
+    }
+
+    match /twitchChannels/{channelId} {
       allow read: if true;
+      allow create, update: if isAdmin()
+        || (signedIn()
+          && request.auth.token.liveManager == true
+          && request.resource.data.userId == request.auth.uid
+          && exists(/databases/$(database)/documents/liveAuthorizations/$(request.auth.uid))
+          && get(/databases/$(database)/documents/liveAuthorizations/$(request.auth.uid)).data.status == 'approved'
+          && get(/databases/$(database)/documents/liveAuthorizations/$(request.auth.uid)).data.channelId == channelId);
+      allow delete: if isAdmin()
+        || (signedIn()
+          && request.auth.token.liveManager == true
+          && resource.data.userId == request.auth.uid
+          && exists(/databases/$(database)/documents/liveAuthorizations/$(request.auth.uid))
+          && get(/databases/$(database)/documents/liveAuthorizations/$(request.auth.uid)).data.status == 'approved'
+          && get(/databases/$(database)/documents/liveAuthorizations/$(request.auth.uid)).data.channelId == channelId);
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isAdmin()
+        || (signedIn()
+          && resource.data.userId == request.auth.uid);
+      allow create: if isAdmin();
+      allow update: if signedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['read', 'updatedAt']);
+      allow delete: if signedIn()
+        && resource.data.userId == request.auth.uid;
+    }
+
+    match /videos/{videoId}/comments/{commentId} {
+      // Conteúdo oculto fica restrito à administração.
+      allow read: if isAdmin()
+        || (resource.data.status == 'visible'
+          && exists(/databases/$(database)/documents/videos/$(videoId))
+          && get(/databases/$(database)/documents/videos/$(videoId)).data.status == 'published');
 
       // Apenas usuários autenticados podem publicar em nome próprio.
       allow create: if signedIn()
+        && request.resource.data.keys().hasAll([
+          'videoId', 'userId', 'username', 'userPhoto',
+          'text', 'parentId', 'status', 'createdAt', 'updatedAt'
+        ])
         && request.resource.data.keys().hasOnly([
           'videoId', 'userId', 'username', 'userPhoto',
           'text', 'parentId', 'status', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.videoId == videoId
+        && exists(/databases/$(database)/documents/videos/$(videoId))
+        && get(/databases/$(database)/documents/videos/$(videoId)).data.status == 'published'
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.username is string
         && request.resource.data.username.size() > 0
@@ -31,8 +389,16 @@ service cloud.firestore {
         && (request.resource.data.userPhoto == null
           || request.resource.data.userPhoto is string)
         && (request.resource.data.parentId == null
-          || request.resource.data.parentId is string)
-        && request.resource.data.status == 'visible';
+          || (
+            request.resource.data.parentId is string
+            && exists(/databases/$(database)/documents/videos/$(videoId)/comments/$(request.resource.data.parentId))
+          && get(/databases/$(database)/documents/videos/$(videoId)/comments/$(request.resource.data.parentId)).data.status == 'visible'
+          && get(/databases/$(database)/documents/videos/$(videoId)/comments/$(request.resource.data.parentId)).data.videoId == videoId
+          && request.resource.data.parentId != commentId
+          ))
+        && request.resource.data.status == 'visible'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
 
       // O autor pode editar somente o texto e a data de atualização.
       // Administradores (custom claim admin=true) podem alterar o status.
@@ -44,6 +410,7 @@ service cloud.firestore {
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 2000
+          && request.resource.data.updatedAt == request.time
         )
         || (
           isAdmin()
@@ -57,22 +424,28 @@ service cloud.firestore {
         && (resource.data.userId == request.auth.uid || isAdmin());
 
       match /likes/{userId} {
-        allow read: if true;
+        allow read: if isAdmin()
+          || get(/databases/$(database)/documents/videos/$(videoId)/comments/$(commentId)).data.status == 'visible';
         allow create: if signedIn()
           && request.auth.uid == userId
           && request.resource.data.keys().hasOnly(['userId', 'createdAt'])
-          && request.resource.data.userId == request.auth.uid;
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && get(/databases/$(database)/documents/videos/$(videoId)/comments/$(commentId)).data.status == 'visible';
         allow delete: if signedIn() && request.auth.uid == userId;
         allow update: if false;
       }
 
       match /reports/{reportId} {
         allow create: if signedIn()
+          && exists(/databases/$(database)/documents/videos/$(videoId)/comments/$(commentId))
+          && get(/databases/$(database)/documents/videos/$(videoId)/comments/$(commentId)).data.status == 'visible'
           && request.resource.data.keys().hasOnly(['userId', 'reason', 'createdAt'])
           && request.resource.data.userId == request.auth.uid
           && request.resource.data.reason is string
           && request.resource.data.reason.size() > 0
-          && request.resource.data.reason.size() <= 500;
+          && request.resource.data.reason.size() <= 500
+          && request.resource.data.createdAt == request.time;
         allow read, update, delete: if isAdmin();
       }
     }

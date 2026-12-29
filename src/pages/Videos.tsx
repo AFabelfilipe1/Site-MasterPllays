@@ -1,6 +1,6 @@
 
-import React, { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import VideoModal from '../components/VideoModal';
 
@@ -8,26 +8,13 @@ import type { Video, Playlist } from '../types';
 
 import {
   isRecentlyUploaded,
-  VIDEOS,
-  PLAYLISTS,
-  VIDEO_CATEGORIES,
+  getVideoIdQueue,
 } from '../types/data';
+import { useCatalog } from '../hooks/useCatalog';
 
 // ======================================================
 // CONFIGURAÇÃO E INDEXAÇÃO DOS VÍDEOS
 // ======================================================
-
-// Índice por ID para evitar buscas repetidas no array.
-const VIDEO_BY_ID = new Map<string, Video>(
-  VIDEOS.map((video) => [video.id, video])
-);
-
-// Recupera os vídeos associados a uma playlist.
-function getVideosByPlaylist(videoIds: string[]): Video[] {
-  return videoIds
-    .map((id) => VIDEO_BY_ID.get(id))
-    .filter((video): video is Video => video !== undefined);
-}
 
 // Normaliza textos para pesquisas sem diferença de acentos.
 function normalizeSearch(value: string): string {
@@ -121,7 +108,11 @@ interface PlaylistCardProps {
   playlistVideos: Video[];
   isExpanded: boolean;
   onToggle: (playlistId: string) => void;
-  onSelectVideo: (video: Video, playlistVideos: Video[]) => void;
+  onSelectVideo: (
+    video: Video,
+    playlistVideos: Video[],
+    playlist: Playlist,
+  ) => void;
 }
 
 function PlaylistCard({
@@ -205,6 +196,14 @@ function PlaylistCard({
           id={contentId}
           className="border-t border-white/[0.07] bg-black/20 p-4 sm:p-5"
         >
+          <div className="mb-4 flex justify-end">
+            <Link
+              to={`/playlist/${encodeURIComponent(playlist.id)}`}
+              className="rounded-full border border-white/10 px-4 py-2 text-sm font-semibold text-red-300 transition hover:border-red-500/40 hover:text-white"
+            >
+              Abrir playlist
+            </Link>
+          </div>
           {videos.length > 0 ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {videos.map((video) => (
@@ -212,7 +211,7 @@ function PlaylistCard({
                   key={video.id}
                   video={video}
                   onSelect={(selectedVideo) =>
-                    onSelectVideo(selectedVideo, playlistVideos)
+                    onSelectVideo(selectedVideo, playlistVideos, playlist)
                   }
                 />
               ))}
@@ -235,7 +234,39 @@ function PlaylistCard({
 // ======================================================
 
 const Videos: React.FC = () => {
+  const {
+    videos,
+    playlists,
+    categories,
+    games,
+    loading: catalogLoading,
+    hasMoreVideos,
+    loadMoreVideos,
+  } = useCatalog();
   const [searchParams, setSearchParams] = useSearchParams();
+  const videoCategories = ['Todos', ...categories.map((category) => category.label)];
+  const getCategoryByLabel = useCallback(
+    (label: string) => categories.find((category) => category.label === label),
+    [categories],
+  );
+  const getCategoryByLegacyValue = useCallback(
+    (value: string) => categories.find((category) => category.legacyCategory === value || category.label === value),
+    [categories],
+  );
+  const getSubcategoriesForCategory = useCallback(
+    (label: string) => {
+      const category = getCategoryByLabel(label);
+      return [...new Set([
+        ...(category?.subcategories ?? []),
+        ...games.filter((game) => game.categoryId === category?.id).map((game) => game.name),
+      ])];
+    },
+    [getCategoryByLabel, games],
+  );
+  const getPlaylistVideos = useCallback((playlist: Playlist) =>
+    getVideoIdQueue(playlist)
+      .map((videoId) => videos.find((video) => video.id === videoId))
+      .filter((video): video is Video => Boolean(video)), [videos]);
 
   // Pesquisa
   const [searchTerm, setSearchTerm] = useState('');
@@ -247,6 +278,9 @@ const Videos: React.FC = () => {
   const [selectedPlaylistVideos, setSelectedPlaylistVideos] = useState<
     Video[]
   >([]);
+  const [selectedPlaylist, setSelectedPlaylist] = useState<Playlist | null>(
+    null,
+  );
 
   // Playlists expandidas
   const [expandedPlaylists, setExpandedPlaylists] = useState<Set<string>>(
@@ -259,9 +293,11 @@ const Videos: React.FC = () => {
 
   const handleSelectVideo = (
     video: Video,
-    playlistVideos: Video[]
+    playlistVideos: Video[],
+    playlist: Playlist,
   ) => {
     setSelectedPlaylistVideos(playlistVideos);
+    setSelectedPlaylist(playlist);
     setSelectedVideo(video);
   };
 
@@ -270,14 +306,27 @@ const Videos: React.FC = () => {
   // ====================================================
 
   const requestedCategory = searchParams.get('category');
+  const normalizedRequestedCategory = requestedCategory
+    ?     getCategoryByLegacyValue(requestedCategory)?.label ??
+      requestedCategory
+    : null;
 
   const selectedCategory =
-    requestedCategory &&
-    VIDEO_CATEGORIES.includes(
-      requestedCategory as (typeof VIDEO_CATEGORIES)[number]
-    )
-      ? requestedCategory
+    normalizedRequestedCategory &&
+    videoCategories.includes(normalizedRequestedCategory)
+      ? normalizedRequestedCategory
       : 'Todos';
+
+  const requestedSubcategory = searchParams.get('subcategory');
+  const availableSubcategories =
+    selectedCategory === 'Todos'
+      ? []
+      : getSubcategoriesForCategory(selectedCategory);
+  const selectedSubcategory =
+    requestedSubcategory &&
+    availableSubcategories.includes(requestedSubcategory)
+      ? requestedSubcategory
+      : '';
 
   const handleCategoryChange = (category: string) => {
     setSearchParams((previousParams) => {
@@ -288,10 +337,34 @@ const Videos: React.FC = () => {
       } else {
         nextParams.set('category', category);
       }
+      nextParams.delete('subcategory');
 
       return nextParams;
     });
   };
+
+  const handleSubcategoryChange = (subcategory: string) => {
+    setSearchParams((previousParams) => {
+      const nextParams = new URLSearchParams(previousParams);
+
+      if (subcategory) {
+        nextParams.set('subcategory', subcategory);
+      } else {
+        nextParams.delete('subcategory');
+      }
+
+      return nextParams;
+    });
+  };
+
+  const selectedCategoryDefinition =
+    selectedCategory === 'Todos'
+      ? undefined
+      : getCategoryByLabel(selectedCategory);
+  const dataCategory =
+    selectedCategoryDefinition?.legacyCategory ??
+    selectedCategoryDefinition?.label ??
+    selectedCategory;
 
   // ====================================================
   // EXPANSÃO DE PLAYLISTS
@@ -318,17 +391,30 @@ const Videos: React.FC = () => {
   const filteredPlaylists = useMemo(() => {
     const normalizedTerm = normalizeSearch(searchTerm);
 
-    return PLAYLISTS.flatMap((playlist) => {
+    return playlists.flatMap((playlist) => {
       // Filtro de categoria
       if (
         selectedCategory !== 'Todos' &&
-        playlist.category !== selectedCategory
+        playlist.category !== dataCategory
       ) {
         return [];
       }
 
       // Lista completa e ordenada da playlist
-      const playlistVideos = getVideosByPlaylist(playlist.videoIds);
+      const playlistVideos = getPlaylistVideos(playlist);
+      const subcategoryVideos = selectedSubcategory
+        ? playlistVideos.filter(
+            (video) => video.subcategory === selectedSubcategory,
+          )
+        : playlistVideos;
+
+      if (
+        selectedSubcategory &&
+        playlist.subcategory !== selectedSubcategory &&
+        subcategoryVideos.length === 0
+      ) {
+        return [];
+      }
 
       // Pesquisa nas informações da playlist
       const playlistMatches =
@@ -344,17 +430,13 @@ const Videos: React.FC = () => {
 
       // Pesquisa nos títulos dos vídeos
       const matchingVideos = !normalizedTerm
-        ? playlistVideos
-        : playlistVideos.filter((video) =>
+        ? subcategoryVideos
+        : subcategoryVideos.filter((video) =>
             normalizeSearch(video.title).includes(normalizedTerm)
           );
 
       // Elimina playlists sem correspondência
-      if (
-        normalizedTerm &&
-        !playlistMatches &&
-        matchingVideos.length === 0
-      ) {
+      if (normalizedTerm && !playlistMatches && matchingVideos.length === 0) {
         return [];
       }
 
@@ -364,33 +446,56 @@ const Videos: React.FC = () => {
         {
           playlist,
           videos: playlistMatches
-            ? playlistVideos
+            ? subcategoryVideos
             : matchingVideos,
           playlistVideos,
         },
       ];
     });
-  }, [searchTerm, selectedCategory]);
+  }, [playlists, getPlaylistVideos, searchTerm, selectedCategory, selectedSubcategory, dataCategory]);
 
   // ====================================================
   // ORGANIZAÇÃO POR CATEGORIAS
   // ====================================================
 
   const categoriesWithPlaylists = useMemo(() => {
-    const categories =
-      selectedCategory === 'Todos'
-        ? VIDEO_CATEGORIES.filter((category) => category !== 'Todos')
-        : [selectedCategory];
+    if (selectedCategory !== 'Todos') {
+      return [
+        {
+          category: selectedCategory,
+          playlists: filteredPlaylists,
+        },
+      ].filter((item) => item.playlists.length > 0);
+    }
+
+    const categories = [
+      ...new Set(
+        filteredPlaylists.map((item) => {
+          const category = getCategoryByLegacyValue(
+            item.playlist.category,
+          );
+          return category?.label ?? item.playlist.category;
+        }),
+      ),
+    ];
 
     return categories
-      .map((category) => ({
-        category,
-        playlists: filteredPlaylists.filter(
-          (item) => item.playlist.category === category
-        ),
-      }))
+      .map((categoryLabel) => {
+        const categoryDefinition = getCategoryByLabel(categoryLabel);
+        const legacyCategory =
+          categoryDefinition?.legacyCategory ??
+          categoryDefinition?.label ??
+          categoryLabel;
+
+        return {
+          category: categoryLabel,
+          playlists: filteredPlaylists.filter(
+            (item) => item.playlist.category === legacyCategory,
+          ),
+        };
+      })
       .filter((item) => item.playlists.length > 0);
-  }, [filteredPlaylists, selectedCategory]);
+  }, [filteredPlaylists, selectedCategory, getCategoryByLabel, getCategoryByLegacyValue]);
 
   // ====================================================
   // RESULTADOS DA BIBLIOTECA
@@ -493,7 +598,7 @@ const Videos: React.FC = () => {
                 }
                 className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-4 py-3 text-white transition focus:border-red-500/60 focus:outline-none focus:ring-2 focus:ring-red-500/20"
               >
-                {VIDEO_CATEGORIES.map((category) => (
+                {videoCategories.map((category) => (
                   <option key={category} value={category}>
                     {category}
                   </option>
@@ -519,7 +624,9 @@ const Videos: React.FC = () => {
               </span>
             </div>
 
-            {(searchTerm || selectedCategory !== 'Todos') && (
+            {(searchTerm ||
+              selectedCategory !== 'Todos' ||
+              selectedSubcategory) && (
               <button
                 type="button"
                 onClick={() => {
@@ -532,13 +639,53 @@ const Videos: React.FC = () => {
               </button>
             )}
           </div>
+
+          {availableSubcategories.length > 0 && (
+            <div className="mt-4 max-w-md">
+              <label
+                htmlFor="video-subcategory"
+                className="mb-2 block text-sm font-medium text-gray-300"
+              >
+                {selectedCategory === 'Gameplay'
+                  ? 'Tipo de jogo'
+                  : selectedCategory === 'Vlogs'
+                    ? 'Tipo de vlog'
+                    : 'Tipo ou subcategoria'}
+              </label>
+              <select
+                id="video-subcategory"
+                value={selectedSubcategory}
+                onChange={(event) =>
+                  handleSubcategoryChange(event.target.value)
+                }
+                className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-4 py-3 text-white transition focus:border-red-500/60 focus:outline-none focus:ring-2 focus:ring-red-500/20"
+              >
+                <option value="">
+                  {selectedCategory === 'Gameplay'
+                    ? 'Todos os tipos de jogo'
+                    : selectedCategory === 'Vlogs'
+                      ? 'Todos os tipos de vlog'
+                      : 'Todos os tipos'}
+                </option>
+                {availableSubcategories.map((subcategory) => (
+                  <option key={subcategory} value={subcategory}>
+                    {subcategory}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </section>
 
         {/* ============================================
             CONTEÚDO DA BIBLIOTECA
         ============================================ */}
 
-        {categoriesWithPlaylists.length > 0 ? (
+        {catalogLoading ? (
+          <section className="rounded-3xl border border-white/[0.08] bg-white/[0.025] px-4 py-16 text-center text-gray-400">
+            Carregando catálogo...
+          </section>
+        ) : categoriesWithPlaylists.length > 0 ? (
           <div className="space-y-10">
 
             {categoriesWithPlaylists.map(
@@ -575,6 +722,18 @@ const Videos: React.FC = () => {
                           onSelectVideo={handleSelectVideo}
                         />
                       )
+                    )}
+
+                    {hasMoreVideos && (
+                      <div className="mt-8 text-center">
+                        <button
+                          type="button"
+                          onClick={() => void loadMoreVideos()}
+                          className="rounded-full border border-white/15 px-5 py-3 text-sm font-semibold text-white hover:bg-white/10"
+                        >
+                          Carregar mais vídeos
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -645,9 +804,11 @@ const Videos: React.FC = () => {
         video={selectedVideo}
         isOpen={!!selectedVideo}
         playlistVideos={selectedPlaylistVideos}
+        playlist={selectedPlaylist}
         onClose={() => {
           setSelectedVideo(null);
           setSelectedPlaylistVideos([]);
+          setSelectedPlaylist(null);
         }}
       />
 

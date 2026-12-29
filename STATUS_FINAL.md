@@ -127,7 +127,7 @@ npm run build
 ✅ **Seu Firebase já está configurado!**
 
 ```
-✓ API Key: AIzaSyBZqfKbDO4EP8ua3Sv1gOhNgY31gZPmHwU
+✓ API Key: [REDACTED Firebase Web API key; configure via environment]
 ✓ Project: masterpllays
 ✓ Auth Domain: masterpllays.firebaseapp.com
 ✓ Storage: masterpllays.firebasestorage.app

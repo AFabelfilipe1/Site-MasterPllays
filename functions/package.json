@@ -1,0 +1,23 @@
+{
+  "name": "masterplllays-functions",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "scripts": {
+    "lint": "eslint .",
+    "deploy": "firebase deploy --only functions",
+    "test": "node --test",
+    "catalog:dry-run": "tsx migrateCatalog.ts --dry-run",
+    "catalog:migrate": "tsx migrateCatalog.ts --apply"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.7.0",
+    "firebase-functions": "^7.4.1"
+  },
+  "devDependencies": {
+    "tsx": "^4.21.0"
+  }
+}

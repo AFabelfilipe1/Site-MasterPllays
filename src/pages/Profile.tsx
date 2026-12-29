@@ -1,18 +1,52 @@
 // src/pages/Profile.tsx
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { Navigate } from 'react-router-dom';
 import {
+  GoogleAuthProvider,
+  type User,
   updateProfile,
   updateEmail,
   updatePassword,
   deleteUser,
   reauthenticateWithCredential,
-  EmailAuthProvider
+  reauthenticateWithPopup,
+  EmailAuthProvider,
 } from 'firebase/auth';
 
+async function reauthenticateUser(user: User, currentPassword: string) {
+  const hasPasswordProvider = user.providerData.some(
+    (provider) => provider.providerId === 'password',
+  );
+
+  if (hasPasswordProvider) {
+    if (!currentPassword || !user.email) {
+      throw new Error('Digite sua senha atual para confirmar esta alteração.');
+    }
+
+    await reauthenticateWithCredential(
+      user,
+      EmailAuthProvider.credential(user.email, currentPassword),
+    );
+    return;
+  }
+
+  const hasGoogleProvider = user.providerData.some(
+    (provider) => provider.providerId === GoogleAuthProvider.PROVIDER_ID,
+  );
+
+  if (hasGoogleProvider) {
+    await reauthenticateWithPopup(user, new GoogleAuthProvider());
+    return;
+  }
+
+  throw new Error(
+    'Este método de login não oferece reautenticação disponível. Entre novamente e tente outra vez.',
+  );
+}
+
 const Profile: React.FC = () => {
-  const { user, logout } = useAuth();
+  const { user, loading } = useAuth();
   const [isEditing, setIsEditing] = useState(false);
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [email, setEmail] = useState(user?.email || '');
@@ -23,6 +57,31 @@ const Profile: React.FC = () => {
   const [success, setSuccess] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  const isGoogleUser = user?.providerData.some(
+    (provider) => provider.providerId === GoogleAuthProvider.PROVIDER_ID,
+  ) ?? false;
+  const isEmailPasswordUser = user?.providerData.some(
+    (provider) => provider.providerId === 'password',
+  ) ?? false;
+
+  useEffect(() => {
+    if (!user) return;
+
+    setDisplayName(user.displayName || '');
+    setEmail(user.email || '');
+  }, [user]);
+
+  if (loading) {
+    return (
+      <div
+        className="flex min-h-screen items-center justify-center bg-[#09090b] text-white"
+        role="status"
+      >
+        Carregando perfil...
+      </div>
+    );
+  }
 
   if (!user) {
     return <Navigate to="/auth" replace />;
@@ -35,43 +94,46 @@ const Profile: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      await updateProfile(user, {
-        displayName: displayName
-      });
-
-      // Se o email foi alterado, precisa reautenticar
-      if (email !== user.email && currentPassword) {
-        const credential = EmailAuthProvider.credential(user.email!, currentPassword);
-        await reauthenticateWithCredential(user, credential);
-        await updateEmail(user, email);
+      if (newPassword && newPassword !== confirmPassword) {
+        throw new Error('As senhas não coincidem.');
       }
 
-      // Se nova senha foi definida
-      if (newPassword && currentPassword) {
-        if (newPassword !== confirmPassword) {
-          throw new Error('As senhas não coincidem');
-        }
-        const credential = EmailAuthProvider.credential(user.email!, currentPassword);
-        await reauthenticateWithCredential(user, credential);
+      const emailChanged = email.trim() !== (user.email ?? '');
+      const passwordChanged = Boolean(newPassword);
+
+      if (emailChanged || passwordChanged) {
+        await reauthenticateUser(user, currentPassword);
+      }
+
+      if (emailChanged) {
+        await updateEmail(user, email.trim());
+      }
+
+      if (passwordChanged) {
         await updatePassword(user, newPassword);
       }
 
+      await updateProfile(user, {
+        displayName: displayName.trim(),
+      });
+
       setSuccess('Perfil atualizado com sucesso!');
       setIsEditing(false);
+      setDisplayName(displayName.trim());
+      setEmail(email.trim());
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-
-      // Recarregar a página para atualizar o header
-      setTimeout(() => window.location.reload(), 1500);
-
     } catch (err) {
-      let code = 'unknown';
-      if (err instanceof Error && 'code' in err) {
-        code = (err.code as string) || 'unknown';
-      }
       console.error('Erro ao atualizar perfil:', err);
 
+      const code =
+        typeof err === 'object' &&
+        err !== null &&
+        'code' in err &&
+        typeof err.code === 'string'
+          ? err.code
+          : 'unknown';
       const errorMessages: Record<string, string> = {
         'auth/requires-recent-login': 'Para alterar email ou senha, faça login novamente.',
         'auth/wrong-password': 'Senha atual incorreta.',
@@ -79,41 +141,45 @@ const Profile: React.FC = () => {
         'auth/weak-password': 'A nova senha deve ter pelo menos 6 caracteres.',
       };
 
-      setError(errorMessages[code] || 'Erro ao atualizar perfil. Tente novamente.');
+      setError(
+        errorMessages[code] ||
+          (err instanceof Error
+            ? err.message
+            : 'Erro ao atualizar perfil. Tente novamente.'),
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleDeleteAccount = async () => {
-    if (!currentPassword) {
-      setError('Digite sua senha atual para confirmar a exclusão.');
-      return;
-    }
-
     setIsSubmitting(true);
     try {
-      const credential = EmailAuthProvider.credential(user.email!, currentPassword);
-      await reauthenticateWithCredential(user, credential);
+      await reauthenticateUser(user, currentPassword);
       await deleteUser(user);
 
       setSuccess('Conta excluída com sucesso.');
-      setTimeout(() => logout(), 2000);
-
     } catch (err) {
-      let code = 'unknown';
-      if (err instanceof Error && 'code' in err) {
-        code = (err.code as string) || 'unknown';
-      }
       console.error('Erro ao excluir conta:', err);
 
-      setError(code === 'auth/wrong-password' ? 'Senha incorreta.' : 'Erro ao excluir conta. Tente novamente.');
+      const code =
+        typeof err === 'object' &&
+        err !== null &&
+        'code' in err &&
+        typeof err.code === 'string'
+          ? err.code
+          : 'unknown';
+      setError(
+        code === 'auth/wrong-password'
+          ? 'Senha incorreta.'
+          : err instanceof Error
+            ? err.message
+            : 'Erro ao excluir conta. Tente novamente.',
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
-
-  const isGoogleUser = user.providerData.some(provider => provider.providerId === 'google.com');
 
   return (
     <div className="min-h-screen bg-[#09090b] px-4 pb-16 pt-24 text-white sm:px-6 lg:px-8">
@@ -191,13 +257,14 @@ const Profile: React.FC = () => {
                 <input
                   type="email"
                   id="email"
+                  required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="mt-1 block w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-4 py-3 text-white placeholder-gray-500 focus:border-red-500/60 focus:outline-none focus:ring-2 focus:ring-red-500/20"
                 />
               </div>
 
-              {!isGoogleUser && (
+              {isEmailPasswordUser && (
                 <>
                   <div>
                     <label htmlFor="currentPassword" className="block text-sm font-medium text-gray-300">
@@ -243,6 +310,13 @@ const Profile: React.FC = () => {
                     />
                   </div>
                 </>
+              )}
+
+              {isGoogleUser && !isEmailPasswordUser && (
+                <p className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm text-gray-400">
+                  Para alterar email ou excluir a conta, será solicitada uma
+                  nova confirmação pela janela segura do Google.
+                </p>
               )}
 
               <div className="flex space-x-3 pt-4">
@@ -295,15 +369,21 @@ const Profile: React.FC = () => {
             ) : (
               <div className="space-y-4">
                 <p className="text-sm text-gray-400">
-                  Esta ação não pode ser desfeita. Digite sua senha para confirmar:
+                  Esta ação não pode ser desfeita. Confirme sua identidade
+                  {isEmailPasswordUser
+                    ? ' com sua senha atual:'
+                    : ' pela janela do provedor de login:'}
                 </p>
-                <input
-                  type="password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="block w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-4 py-3 text-white placeholder-gray-500 focus:border-red-500/60 focus:outline-none focus:ring-2 focus:ring-red-500/20"
-                  placeholder="Digite sua senha"
-                />
+                {isEmailPasswordUser && (
+                  <input
+                    type="password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    className="block w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-4 py-3 text-white placeholder-gray-500 focus:border-red-500/60 focus:outline-none focus:ring-2 focus:ring-red-500/20"
+                    placeholder="Digite sua senha atual"
+                    autoComplete="current-password"
+                  />
+                )}
                 <div className="flex space-x-3">
                   <button
                     onClick={handleDeleteAccount}

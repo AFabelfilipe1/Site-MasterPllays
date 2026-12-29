@@ -1,12 +1,19 @@
-import { Video, Plan, Playlist } from './index';
+import {
+  Video,
+  Plan,
+  Playlist,
+  ContentCategory,
+  Season,
+} from './index';
 
-export const VIDEOS: Video[] = [
+export const LEGACY_VIDEO_CATALOG: Video[] = [
   {
     id: '13',
     youtubeId: 'zDLGiBsD2W4',
     title: 'Minecraft Sobrevivência: #1 Sobreviver sozinho no meio do nada',
     thumbnail: 'https://img.youtube.com/vi/zDLGiBsD2W4/sddefault.jpg',
     category: 'Games',
+    subcategory: 'Minecraft',
     duration: '15:32',
     views: '449',
     uploadDate: '2026-04-29',
@@ -96,6 +103,7 @@ export const VIDEOS: Video[] = [
     title: 'Jogos Indie - Descobertas 2024',
     thumbnail: 'https://images.unsplash.com/photo-1556438064-2d7646166914?w=400&h=225&fit=crop',
     category: 'Games',
+    subcategory: 'Jogos indie',
     duration: '29:45',
     views: '18.2K',
     uploadDate: '2024-12-05',
@@ -168,12 +176,17 @@ export const VIDEOS: Video[] = [
   }
 ];
 
-export const PLAYLISTS: Playlist[] = [
+export const VIDEOS: Video[] = LEGACY_VIDEO_CATALOG.filter(
+  (video) => Boolean(video.youtubeId),
+);
+
+export const LEGACY_PLAYLIST_CATALOG: Playlist[] = [
   // Games
   {
     id: 'pl-games-minecraft',
     name: 'Minecraft Adventures',
     category: 'Games',
+    subcategory: 'Minecraft',
     description: 'Série completa de sobrevivência no Minecraft. Aprenda técnicas e construa estruturas incríveis!',
     thumbnail: 'https://img.youtube.com/vi/zDLGiBsD2W4/sddefault.jpg',
     videoCount: 1,
@@ -185,6 +198,7 @@ export const PLAYLISTS: Playlist[] = [
     id: 'pl-games-indie',
     name: 'Indie Games Discovery',
     category: 'Games',
+    subcategory: 'Jogos indie',
     description: 'Descubra os melhores jogos indie de 2024. Reviews e gameplay de títulos independentes inovadores.',
     thumbnail: 'https://images.unsplash.com/photo-1556438064-2d7646166914?w=400&h=225&fit=crop',
     videoCount: 1,
@@ -323,11 +337,19 @@ export const PLAYLISTS: Playlist[] = [
   }
 ];
 
+const publishedVideoIds = new Set(VIDEOS.map((video) => video.id));
+
+export const PLAYLISTS: Playlist[] = LEGACY_PLAYLIST_CATALOG.filter(
+  (playlist) =>
+    playlist.videoIds.length > 0 &&
+    playlist.videoIds.every((videoId) => publishedVideoIds.has(videoId)),
+);
+
 export const PLANS: Plan[] = [
   {
     nome: 'Grátis',
-    precoBase: 'R$ 0/mês',
-    recursos: ['Acesso limitado a vídeos gratuitos', 'Qualidade SD', '1 tela simultânea', 'Anuncios']
+    precoBase: 'R$ 0,00/mês',
+    recursos: ['Acesso limitado a vídeos gratuitos', 'Qualidade SD', '1 tela simultânea', 'Anúncios']
   },
   {
     nome: 'Básico',
@@ -335,7 +357,7 @@ export const PLANS: Plan[] = [
     desconto: 25,
     precoComDesconto: 'R$ 14,93/mês',
     periodoDesconto: '6 meses iniciais',
-    recursos: ['Acesso a vídeos básicos', 'Qualidade SD', '1 tela simultânea', 'Sem anuncios']
+    recursos: ['Acesso a vídeos básicos', 'Qualidade SD', '1 tela simultânea', 'Sem anúncios']
   },
   {
     nome: 'Padrão',
@@ -343,7 +365,7 @@ export const PLANS: Plan[] = [
     desconto: 25,
     precoComDesconto: 'R$ 29,93/mês',
     periodoDesconto: '6 meses iniciais',
-    recursos: ['Acesso a todos os vídeos', 'Qualidade Full HD', '3 telas simultâneas', 'Conteúdo exclusivo', 'Sem anuncios']
+    recursos: ['Acesso a todos os vídeos', 'Qualidade Full HD', '3 telas simultâneas', 'Conteúdo exclusivo', 'Sem anúncios']
   },
   {
     nome: 'Premium',
@@ -351,11 +373,95 @@ export const PLANS: Plan[] = [
     desconto: 25,
     precoComDesconto: 'R$ 44,93/mês',
     periodoDesconto: '6 meses iniciais',
-    recursos: ['Acesso a todos os vídeos', 'Qualidade 4K', 'Telas ilimitadas', 'Conteúdo exclusivo', 'Sem anuncios']
+    recursos: ['Acesso a todos os vídeos', 'Qualidade 4K', 'Telas simultâneas conforme regra comercial a confirmar', 'Conteúdo exclusivo', 'Sem anúncios']
   }
 ];
 
-export const VIDEO_CATEGORIES = ['Todos', 'Programação', 'Design', 'IA', 'Fotografia', 'Música', 'Viagem', 'Games', 'Culinária', 'Fitness'];
+export const CONTENT_CATEGORIES: ContentCategory[] = [
+  {
+    id: 'gameplay',
+    label: 'Gameplay',
+    legacyCategory: 'Games',
+    subcategories: ['Minecraft', 'GTA', 'Fortnite'],
+  },
+  {
+    id: 'vlogs',
+    label: 'Vlogs',
+    subcategories: ['Rotina', 'Bastidores', 'Viagens'],
+  },
+  { id: 'programacao', label: 'Programação', legacyCategory: 'Programação', subcategories: [] },
+  { id: 'design', label: 'Design', legacyCategory: 'Design', subcategories: [] },
+  { id: 'ia', label: 'Inteligência Artificial', legacyCategory: 'IA', subcategories: [] },
+  { id: 'fotografia', label: 'Fotografia', legacyCategory: 'Fotografia', subcategories: [] },
+  { id: 'musica', label: 'Música', legacyCategory: 'Música', subcategories: [] },
+  { id: 'viagem', label: 'Viagem', legacyCategory: 'Viagem', subcategories: [] },
+  { id: 'culinaria', label: 'Culinária', legacyCategory: 'Culinária', subcategories: [] },
+  { id: 'fitness', label: 'Fitness', legacyCategory: 'Fitness', subcategories: [] },
+];
+
+export const VIDEO_CATEGORIES = [
+  'Todos',
+  ...CONTENT_CATEGORIES.map((category) => category.label),
+];
+
+export const getCategoryByLabel = (label: string): ContentCategory | undefined =>
+  CONTENT_CATEGORIES.find((category) => category.label === label);
+
+export const getCategoryByLegacyValue = (
+  value: string,
+): ContentCategory | undefined =>
+  CONTENT_CATEGORIES.find(
+    (category) =>
+      category.legacyCategory === value ||
+      category.label === value,
+  );
+
+export const getSubcategoriesForCategory = (
+  categoryLabel: string,
+): string[] => {
+  const category = getCategoryByLabel(categoryLabel);
+  if (!category) return [];
+
+  const publishedSubcategories = VIDEOS
+    .filter((video) => {
+      const videoCategory = getCategoryByLegacyValue(video.category);
+      return videoCategory?.id === category.id;
+    })
+    .map((video) => video.subcategory)
+    .filter((subcategory): subcategory is string =>
+      Boolean(subcategory?.trim()),
+    );
+
+  return [
+    ...new Set([
+      ...category.subcategories,
+      ...publishedSubcategories,
+    ]),
+  ];
+};
+
+export const getVideoIdQueue = (playlist: Playlist): string[] => {
+  if (playlist.seasons?.length) {
+    return [...playlist.seasons]
+      .sort((left, right) => left.order - right.order)
+      .flatMap((season) => season.episodeIds);
+  }
+  return playlist.videoIds;
+};
+
+export const getPlaylistVideos = (playlist: Playlist): Video[] =>
+  getVideoIdQueue(playlist)
+    .map((videoId) => VIDEOS.find((video) => video.id === videoId))
+    .filter((video): video is Video => Boolean(video));
+
+export const getPlaylistSeason = (
+  playlist: Playlist,
+  videoId: string,
+): Season | undefined =>
+  playlist.seasons?.find((season) => season.episodeIds.includes(videoId));
+
+export const isValidYouTubeId = (youtubeId: string | undefined): boolean =>
+  Boolean(youtubeId && /^[A-Za-z0-9_-]{11}$/.test(youtubeId));
 
 export function isRecentlyUploaded(uploadDate?: string): boolean {
   if (!uploadDate) return false;

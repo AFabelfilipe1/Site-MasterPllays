@@ -32,6 +32,147 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+[data-theme="light"] body {
+  background:
+    radial-gradient(ellipse at 50% -18rem, rgb(220 38 38 / 10%), transparent 58%),
+    #f8fafc;
+  color: #18181b;
+}
+
+[data-theme="light"] .bg-\[\#09090b\] {
+  background-color: #f8fafc !important;
+}
+
+[data-theme="light"] .bg-\[\#111114\] {
+  background-color: #ffffff !important;
+}
+
+[data-theme="light"] .bg-\[\#111114\]\/95 {
+  background-color: rgb(255 255 255 / 96%) !important;
+}
+
+[data-theme="light"] .bg-\[\#0b0b0e\] {
+  background-color: #ffffff !important;
+}
+
+[data-theme="light"] .bg-\[\#121216\],
+[data-theme="light"] .bg-\[\#18181d\],
+[data-theme="light"] .bg-gray-900 {
+  background-color: #ffffff !important;
+}
+
+[data-theme="light"] header.fixed {
+  background-color: rgb(255 255 255 / 92%) !important;
+  border-color: rgb(228 228 231) !important;
+}
+
+[data-theme="light"] #mobile-navigation {
+  background-color: rgb(255 255 255 / 98%) !important;
+  border-color: rgb(228 228 231) !important;
+}
+
+[data-theme="light"] .bg-gradient-to-b {
+  background-image: linear-gradient(to bottom, #f8fafc, #f1f5f9, #f8fafc) !important;
+}
+
+[data-theme="light"] .bg-gradient-to-r {
+  background-image: linear-gradient(to right, #f8fafc, rgb(248 250 252 / 92%), rgb(248 250 252 / 55%)) !important;
+}
+
+[data-theme="light"] .bg-gradient-to-r.bg-clip-text {
+  background-image: linear-gradient(to right, #dc2626, #be123c) !important;
+  color: transparent !important;
+}
+
+[data-theme="light"] .bg-gradient-to-t {
+  background-image: linear-gradient(to top, #f8fafc, rgb(248 250 252 / 40%), transparent) !important;
+}
+
+[data-theme="light"] section.relative.flex.min-h-\[78vh\] img,
+[data-theme="light"] section.relative.flex.min-h-\[82vh\] img {
+  opacity: 0.14 !important;
+}
+
+[data-theme="light"] .text-white {
+  color: #18181b !important;
+}
+
+[data-theme="light"] .text-white\/70,
+[data-theme="light"] .text-white\/80 {
+  color: #52525b !important;
+}
+
+[data-theme="light"] .text-gray-300 {
+  color: #3f3f46 !important;
+}
+
+[data-theme="light"] .text-gray-400 {
+  color: #52525b !important;
+}
+
+[data-theme="light"] .text-gray-500,
+[data-theme="light"] .text-gray-600 {
+  color: #71717a !important;
+}
+
+[data-theme="light"] .text-red-200,
+[data-theme="light"] .text-red-300 {
+  color: #b91c1c !important;
+}
+
+[data-theme="light"] .border-white\/15,
+[data-theme="light"] .border-white\/20,
+[data-theme="light"] .border-white\/40 {
+  border-color: rgb(212 212 216) !important;
+}
+
+[data-theme="light"] .border-white\/\[0\.08\],
+[data-theme="light"] .border-white\/10,
+[data-theme="light"] .border-white\/\[0\.07\],
+[data-theme="light"] .border-white\/\[0\.06\] {
+  border-color: rgb(228 228 231) !important;
+}
+
+[data-theme="light"] .bg-white\/\[0\.03\],
+[data-theme="light"] .bg-white\/\[0\.025\],
+[data-theme="light"] .bg-white\/\[0\.04\],
+[data-theme="light"] .bg-white\/5 {
+  background-color: rgb(255 255 255 / 88%) !important;
+}
+
+[data-theme="light"] .bg-white\/10 {
+  background-color: rgb(228 228 231 / 72%) !important;
+}
+
+[data-theme="light"] .hover\:bg-white\/5:hover,
+[data-theme="light"] .hover\:bg-white\/\[0\.08\]:hover {
+  background-color: #f4f4f5 !important;
+}
+
+[data-theme="light"] .shadow-black\/10,
+[data-theme="light"] .shadow-black\/20,
+[data-theme="light"] .shadow-black\/40,
+[data-theme="light"] .shadow-2xl {
+  --tw-shadow-color: rgb(24 24 27 / 10%) !important;
+}
+
+[data-theme="light"] .bg-black\/20,
+[data-theme="light"] .bg-black\/30,
+[data-theme="light"] .bg-black\/60,
+[data-theme="light"] .bg-black\/80,
+[data-theme="light"] .bg-black\/85 {
+  background-color: rgb(24 24 27 / 72%) !important;
+}
+
+[data-theme="light"] .bg-red-600,
+[data-theme="light"] .bg-red-600 *,
+[data-theme="light"] .bg-red-700,
+[data-theme="light"] .bg-red-700 *,
+[data-theme="light"] .bg-gradient-to-br,
+[data-theme="light"] .bg-gradient-to-br * {
+  color: #fff !important;
+}
+
 button,
 input,
 select,

@@ -6,8 +6,11 @@
     <title>Redirecionando - MasterPllays</title>
     <script>
       const base = '/Site-MasterPllays/';
-      const route = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-      window.location.replace(`${base}?redirect=${encodeURIComponent(route)}`);
+      const path = window.location.pathname.startsWith(base)
+        ? window.location.pathname.slice(base.length)
+        : '';
+      const route = path ? `#/${path}` : '#/';
+      window.location.replace(`${base}${route}${window.location.search}`);
     </script>
   </head>
   <body>

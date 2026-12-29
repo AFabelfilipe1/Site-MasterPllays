@@ -1,14 +1,53 @@
 // src/components/Header.tsx
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { useTheme } from '../hooks/useTheme';
+import { useProfiles } from '../hooks/useProfiles';
+import {
+  subscribeToUnreadCount,
+} from '../services/notificationService';
 
 const Header: React.FC = () => {
   const { user, logout } = useAuth();
+  const { activeProfile } = useProfiles();
+  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    if (!user || !activeProfile) {
+      setUnreadCount(0);
+      return;
+    }
+    return subscribeToUnreadCount(
+      user.uid,
+      activeProfile.id,
+      setUnreadCount,
+      (error) => console.error('Não foi possível carregar o indicador de notificações:', error),
+    );
+  }, [user, activeProfile]);
+
+  useEffect(() => {
+    let active = true;
+    if (!user) {
+      setIsAdmin(false);
+      return;
+    }
+    void user.getIdTokenResult()
+      .then((token) => {
+        if (active) setIsAdmin(token.claims.admin === true);
+      })
+      .catch((error: unknown) => {
+        console.error('Não foi possível consultar a permissão administrativa:', error);
+        if (active) setIsAdmin(false);
+      });
+    return () => { active = false; };
+  }, [user]);
 
   const closeMenus = () => {
     setIsMenuOpen(false);
@@ -78,6 +117,10 @@ const Header: React.FC = () => {
               Clipes
             </NavLink>
 
+            <NavLink to="/stories" className={linkClass}>
+              Stories
+            </NavLink>
+
             <NavLink
               to="/lives"
               className={(state) => `${linkClass(state)} flex items-center gap-2`}
@@ -100,6 +143,65 @@ const Header: React.FC = () => {
 
           {/* Ações do usuário */}
           <div className="flex items-center gap-3">
+            {user && (
+              <Link
+                to="/notificacoes"
+                onClick={closeMenus}
+                aria-label={`Notificações${unreadCount ? `, ${unreadCount} não lidas` : ''}`}
+                title="Notificações"
+                className="relative flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white hover:bg-white/[0.08]"
+              >
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
+                </svg>
+                {unreadCount > 0 && (
+                  <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-red-600 px-1 text-center text-[10px] font-bold leading-5 text-white">
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white transition-colors hover:border-white/20 hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+              aria-label={
+                theme === 'dark'
+                  ? 'Ativar modo claro'
+                  : 'Ativar modo escuro'
+              }
+              title={
+                theme === 'dark'
+                  ? 'Modo claro'
+                  : 'Modo escuro'
+              }
+            >
+              {theme === 'dark' ? (
+                <svg
+                  className="h-5 w-5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42" />
+                </svg>
+              ) : (
+                <svg
+                  className="h-5 w-5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
+                </svg>
+              )}
+            </button>
+
             {user ? (
               <div className="relative hidden sm:block">
                 <button
@@ -161,6 +263,53 @@ const Header: React.FC = () => {
                       </svg>
                       Meu Perfil
                     </Link>
+
+                    <Link
+                      to="/profiles"
+                      onClick={closeMenus}
+                      className="flex items-center gap-2 px-4 py-2.5 text-white/80 transition-colors hover:bg-white/5 hover:text-white"
+                      role="menuitem"
+                    >
+                      Gerenciar perfis
+                    </Link>
+
+                    <Link
+                      to="/favoritos"
+                      onClick={closeMenus}
+                      className="flex items-center gap-2 px-4 py-2.5 text-white/80 transition-colors hover:bg-white/5 hover:text-white"
+                      role="menuitem"
+                    >
+                      Favoritos
+                    </Link>
+
+                    <Link
+                      to="/historico"
+                      onClick={closeMenus}
+                      className="flex items-center gap-2 px-4 py-2.5 text-white/80 transition-colors hover:bg-white/5 hover:text-white"
+                      role="menuitem"
+                    >
+                      Histórico
+                    </Link>
+
+                    <Link
+                      to="/configuracoes"
+                      onClick={closeMenus}
+                      className="flex items-center gap-2 px-4 py-2.5 text-white/80 transition-colors hover:bg-white/5 hover:text-white"
+                      role="menuitem"
+                    >
+                      Configurações
+                    </Link>
+
+                    {isAdmin && (
+                      <Link
+                        to="/admin"
+                        onClick={closeMenus}
+                        className="flex items-center gap-2 px-4 py-2.5 text-white/80 transition-colors hover:bg-white/5 hover:text-white"
+                        role="menuitem"
+                      >
+                        Painel administrativo
+                      </Link>
+                    )}
 
                     <button
                       type="button"
@@ -253,6 +402,10 @@ const Header: React.FC = () => {
                 Clipes
               </Link>
 
+              <Link to="/stories" className={mobileLinkClass} onClick={closeMenus}>
+                Stories
+              </Link>
+
               <Link
                 to="/lives"
                 className={`${mobileLinkClass} flex items-center gap-2`}
@@ -272,9 +425,21 @@ const Header: React.FC = () => {
                 Sobre
               </Link>
 
+              <Link
+                to="/configuracoes"
+                className={mobileLinkClass}
+                onClick={closeMenus}
+              >
+                Configurações
+              </Link>
+
               {user ? (
                 <>
                   <div className="my-2 border-t border-gray-800" />
+
+                  <Link to="/notificacoes" className={mobileLinkClass} onClick={closeMenus}>
+                    Notificações{unreadCount > 0 ? ` (${unreadCount > 99 ? '99+' : unreadCount})` : ''}
+                  </Link>
 
                   <Link
                     to="/profile"
@@ -283,6 +448,36 @@ const Header: React.FC = () => {
                   >
                     Meu Perfil
                   </Link>
+
+                  <Link
+                    to="/profiles"
+                    className={mobileLinkClass}
+                    onClick={closeMenus}
+                  >
+                    Perfis
+                  </Link>
+
+                  <Link
+                    to="/favoritos"
+                    className={mobileLinkClass}
+                    onClick={closeMenus}
+                  >
+                    Favoritos
+                  </Link>
+
+                  <Link
+                    to="/historico"
+                    className={mobileLinkClass}
+                    onClick={closeMenus}
+                  >
+                    Histórico
+                  </Link>
+
+                  {isAdmin && (
+                    <Link to="/admin" className={mobileLinkClass} onClick={closeMenus}>
+                      Painel administrativo
+                    </Link>
+                  )}
 
                   <button
                     type="button"

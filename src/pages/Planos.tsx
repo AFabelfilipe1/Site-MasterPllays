@@ -6,13 +6,13 @@ export default function Planos() {
   const navigate = useNavigate()
   const { user } = useAuth()
 
-  const handleChoosePlan = (planName: string, planPrice: string) => {
+  const handleChoosePlan = (planName: string) => {
     if (!user) {
       navigate('/auth')
       return
     }
 
-    navigate(`/pagamento?plano=${encodeURIComponent(planName)}&preco=${encodeURIComponent(planPrice)}`)
+    navigate(`/pagamento?plano=${encodeURIComponent(planName)}`)
   }
 
   return (
@@ -30,7 +30,7 @@ export default function Planos() {
           </p>
         </header>
 
-        <div className="mx-auto grid max-w-6xl gap-6 md:grid-cols-3">
+        <div className="mx-auto grid max-w-7xl gap-6 sm:grid-cols-2 xl:grid-cols-4">
           {PLANS.map((plano) => (
             <article key={plano.nome} className="flex flex-col rounded-3xl border border-white/[0.08] bg-white/[0.03] p-6 shadow-xl shadow-black/15 transition-all duration-300 hover:-translate-y-1 hover:border-red-500/30 hover:bg-white/[0.045] sm:p-8">
               <h2 className="mb-4 text-2xl font-bold text-white">{plano.nome}</h2>
@@ -57,7 +57,8 @@ export default function Planos() {
               </ul>
 
               <button
-                onClick={() => handleChoosePlan(plano.nome, plano.precoComDesconto || plano.precoBase)}
+                type="button"
+                onClick={() => handleChoosePlan(plano.nome)}
                 className="w-full rounded-full bg-red-600 py-3 font-semibold text-white shadow-lg shadow-red-950/30 transition-all duration-200 hover:-translate-y-0.5 hover:bg-red-500"
               >
                 {user ? 'Escolher Plano' : 'Faça login para continuar'}
@@ -68,7 +69,8 @@ export default function Planos() {
 
         <div className="mt-12 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5 text-center">
           <p className="text-gray-400">
-            Todos os planos incluem acesso à nossa biblioteca completa de vídeos.
+            Conteúdos, qualidade e telas disponíveis variam conforme o plano.
+            O checkout ainda não está integrado.
           </p>
         </div>
       </div>

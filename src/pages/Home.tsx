@@ -4,7 +4,10 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import VideoModal from '../components/VideoModal';
 import type { Video } from '../types';
-import { isRecentlyUploaded, VIDEOS } from '../types/data';
+import { isRecentlyUploaded } from '../types/data';
+import { useProfiles } from '../hooks/useProfiles';
+import { listFavorites, listHistory } from '../services/profileService';
+import { useCatalog } from '../hooks/useCatalog';
 
 interface CarouselProps {
   videos: Video[];
@@ -315,25 +318,32 @@ const CategoryCard: React.FC<CategoryCardProps> = ({
 
 const Home: React.FC = () => {
   const { user } = useAuth();
+  const { activeProfile } = useProfiles();
+  const { videos, hasMoreVideos, getVideosByIds } = useCatalog();
 
   const [selectedVideo, setSelectedVideo] = useState<Video | null>(null);
+  const [continueItems, setContinueItems] = useState<
+    Array<{ video: Video; positionSeconds: number; progressPercent: number }>
+  >([]);
+  const [recommendedVideos, setRecommendedVideos] = useState<Video[]>([]);
+  const [historyError, setHistoryError] = useState('');
 
   // O vídeo em destaque é derivado diretamente dos dados.
-  const featuredVideo = VIDEOS.find((video) => video.isFeatured) ?? VIDEOS[0];
+  const featuredVideo = videos.find((video) => video.isFeatured) ?? videos[0];
 
-  const programmingVideos = VIDEOS.filter(
+  const programmingVideos = videos.filter(
     (video) => video.category === 'Programação'
   );
 
-  const designVideos = VIDEOS.filter(
+  const designVideos = videos.filter(
     (video) => video.category === 'Design'
   );
 
-  const aiVideos = VIDEOS.filter(
+  const aiVideos = videos.filter(
     (video) => video.category === 'IA'
   );
 
-  const otherVideos = VIDEOS.filter((video) =>
+  const otherVideos = videos.filter((video) =>
     ['Fotografia', 'Música', 'Viagem', 'Games'].includes(video.category)
   );
 
@@ -344,6 +354,94 @@ const Home: React.FC = () => {
   const closeVideo = () => {
     setSelectedVideo(null);
   };
+
+  useEffect(() => {
+    if (!user || !activeProfile) {
+      setContinueItems([]);
+      setRecommendedVideos([]);
+      setHistoryError('');
+      return;
+    }
+    setHistoryError('');
+    void Promise.all([
+      listHistory(user.uid, activeProfile.id),
+      listFavorites(user.uid, activeProfile.id),
+    ]).then(async ([history, favoriteIds]) => {
+      const historicalVideos = await getVideosByIds([
+        ...history.map((item) => item.videoId),
+        ...favoriteIds,
+      ]);
+      const availableVideos = new Map([
+        ...videos.map((video) => [video.id, video] as const),
+        ...historicalVideos.map((video) => [video.id, video] as const),
+      ]);
+      const next = history
+        .filter((item) => !item.completed && item.progressPercent > 0)
+        .map((item) => ({
+          item,
+          video: availableVideos.get(item.videoId),
+        }))
+        .filter(
+          (
+            entry,
+          ): entry is {
+            item: (typeof history)[number];
+            video: Video;
+          } => Boolean(entry.video),
+        )
+        .slice(0, 8)
+        .map((entry) => ({
+          video: entry.video,
+          positionSeconds: entry.item.positionSeconds,
+          progressPercent: entry.item.progressPercent,
+        }));
+      setContinueItems(next);
+
+      if (!activeProfile.personalizationEnabled) {
+        setRecommendedVideos(
+          [...videos]
+            .sort(
+              (left, right) =>
+                (right.uploadDate ?? '').localeCompare(left.uploadDate ?? ''),
+            )
+            .slice(0, 8),
+        );
+        return;
+      }
+
+      const watchedIds = new Set([
+        ...history.map((item) => item.videoId),
+        ...favoriteIds,
+      ]);
+      const interestValues = new Set<string>();
+      videos.forEach((video) => {
+        if (watchedIds.has(video.id)) {
+          interestValues.add(video.category);
+          if (video.subcategory) interestValues.add(video.subcategory);
+          video.tags?.forEach((tag) => interestValues.add(tag));
+        }
+      });
+      const personalized = videos.filter(
+        (video) =>
+          !watchedIds.has(video.id) &&
+          (interestValues.has(video.category) ||
+            (video.subcategory &&
+              interestValues.has(video.subcategory)) ||
+            video.tags?.some((tag) => interestValues.has(tag))),
+      ).slice(0, 8);
+      setRecommendedVideos(
+        personalized.length
+          ? personalized
+          : [...videos].sort((left, right) =>
+              (right.uploadDate ?? '').localeCompare(left.uploadDate ?? ''),
+            ).slice(0, 8),
+      );
+    }).catch((error: unknown) => {
+      setContinueItems([]);
+      setRecommendedVideos([]);
+      setHistoryError(error instanceof Error ? error.message : 'Não foi possível carregar o histórico do perfil.');
+    });
+  }, [user, activeProfile, videos, getVideosByIds]);
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#09090b] via-[#0d0d11] to-[#09090b]">
@@ -420,7 +518,7 @@ const Home: React.FC = () => {
             <div className="inline-flex rounded-2xl border border-white/10 bg-black/30 px-5 py-3 backdrop-blur-md">
               <p className="text-sm text-gray-300">
                 <span className="font-bold text-red-400">
-                  {VIDEOS.length}
+                  {videos.length}{hasMoreVideos ? '+' : ''}
                 </span>
                 {' '}vídeos cadastrados na biblioteca
               </p>
@@ -466,8 +564,68 @@ const Home: React.FC = () => {
         className="relative z-10 mx-auto max-w-7xl px-4 pb-20 sm:px-6 lg:px-8"
       >
         <div className="pt-16">
+          {historyError && <p role="alert" className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">{historyError}</p>}
+          {continueItems.length > 0 && (
+            <section className="mb-20" aria-labelledby="continue-heading">
+              <div className="mb-6">
+                <h2 id="continue-heading" className="text-2xl font-bold text-white md:text-3xl">
+                  Continuar assistindo
+                </h2>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {continueItems.map(({ video, positionSeconds, progressPercent }) => (
+                  <Link
+                    key={video.id}
+                    to={`/video/${video.id}?position=${Math.floor(positionSeconds)}&restart=0`}
+                    className="overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] transition hover:-translate-y-1 hover:border-red-500/30"
+                  >
+                    <div className="relative aspect-video">
+                      <img
+                        src={video.thumbnail}
+                        alt=""
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                      />
+                      <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-black/40">
+                        <div
+                          className="h-full bg-red-600"
+                          style={{ width: `${progressPercent}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div className="p-4">
+                      <h3 className="line-clamp-2 font-bold text-white">
+                        {video.title}
+                      </h3>
+                      <p className="mt-2 text-sm text-gray-400">
+                        {Math.round(progressPercent)}% assistido
+                      </p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {recommendedVideos.length > 0 && activeProfile && (
+            <VideoCarousel
+              videos={recommendedVideos}
+              title={
+                activeProfile.personalizationEnabled
+                  ? '✨ Recomendados para você'
+                  : '✨ Vídeos recentes'
+              }
+              subtitle={
+                activeProfile.personalizationEnabled
+                  ? 'Sugestões relacionadas aos vídeos do perfil ativo.'
+                  : 'Recomendações gerais, sem personalização pelo histórico.'
+              }
+              onVideoClick={openVideo}
+            />
+          )}
+
           <VideoCarousel
-            videos={VIDEOS.slice(0, 8)}
+            videos={videos.slice(0, 8)}
             title="🎬 Biblioteca de vídeos"
             subtitle="Explore os conteúdos disponíveis no MasterPllays."
             onVideoClick={openVideo}
@@ -595,7 +753,7 @@ const Home: React.FC = () => {
       <VideoModal
         video={selectedVideo}
         isOpen={selectedVideo !== null}
-        playlistVideos={VIDEOS}
+        playlistVideos={videos}
         onClose={closeVideo}
       />
     </div>

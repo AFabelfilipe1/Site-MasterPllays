@@ -1,0 +1,8 @@
+import { useContext } from 'react';
+import { CatalogContext } from '../contexts/CatalogStore';
+
+export function useCatalog() {
+  const context = useContext(CatalogContext);
+  if (!context) throw new Error('useCatalog deve ser usado dentro de CatalogProvider.');
+  return context;
+}

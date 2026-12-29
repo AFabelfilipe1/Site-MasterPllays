@@ -46,7 +46,7 @@ jobs:
       - name: Publish build to the configured Pages directory
         run: |
           mkdir -p docs
-          rsync -a --delete dist/ docs/
+          rsync -a --delete --exclude=ETAPA5_ADMIN_NOTIFICACOES.md dist/ docs/
           git add -f docs
           if git diff --cached --quiet; then
             echo "No changes to the Pages directory."

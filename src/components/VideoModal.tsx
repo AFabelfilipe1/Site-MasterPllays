@@ -4,12 +4,22 @@ import VideoPlayer from './VideoPlayer';
 import CommentsSection from './CommentsSection';
 import { Link } from 'react-router-dom';
 import { Video } from '../types';
+import { getPlaylistSeason } from '../types/data';
+import type { Playlist } from '../types';
+import { useAuth } from '../hooks/useAuth';
+import { useProfiles } from '../hooks/useProfiles';
+import {
+  listFavorites,
+  saveHistoryItem,
+  setFavorite,
+} from '../services/profileService';
 
 interface VideoModalProps {
   video: Video | null;
   isOpen: boolean;
   onClose: () => void;
   playlistVideos?: Video[];
+  playlist?: Playlist | null;
 }
 
 const VideoModal: React.FC<VideoModalProps> = ({
@@ -17,14 +27,28 @@ const VideoModal: React.FC<VideoModalProps> = ({
   isOpen,
   onClose,
   playlistVideos = [],
+  playlist = null,
 }) => {
   const [currentVideo, setCurrentVideo] = useState<Video | null>(video);
   const [autoPlay, setAutoPlay] = useState(true);
+  const { user } = useAuth();
+  const { activeProfile } = useProfiles();
+  const [isFavorite, setIsFavorite] = useState(false);
 
   // Sincroniza o vídeo quando o modal recebe uma nova seleção.
   useEffect(() => {
     setCurrentVideo(video);
   }, [video]);
+
+  useEffect(() => {
+    if (!user || !activeProfile || !currentVideo) {
+      setIsFavorite(false);
+      return;
+    }
+    void listFavorites(user.uid, activeProfile.id).then((items) =>
+      setIsFavorite(items.includes(currentVideo.id)),
+    );
+  }, [user, activeProfile, currentVideo]);
 
   // Mantém a ordem original da playlist, sem depender da pesquisa ou dos filtros.
   const playbackQueue = useMemo(() => {
@@ -71,9 +95,34 @@ const VideoModal: React.FC<VideoModalProps> = ({
   };
 
   const handleVideoEnded = () => {
+    if (user && activeProfile && currentVideo) {
+      void saveHistoryItem(user.uid, activeProfile.id, {
+        videoId: currentVideo.id,
+        positionSeconds: 0,
+        durationSeconds: 0,
+        progressPercent: 100,
+        completed: true,
+        updatedAt: Date.now(),
+      });
+    }
     if (autoPlay && hasNext) {
       handleNextVideo();
     }
+  };
+
+  const handleSelectEpisode = (selectedVideo: Video) => {
+    setCurrentVideo(selectedVideo);
+  };
+
+  const toggleFavorite = async () => {
+    if (!user || !activeProfile || !currentVideo) return;
+    await setFavorite(
+      user.uid,
+      activeProfile.id,
+      currentVideo.id,
+      !isFavorite,
+    );
+    setIsFavorite((current) => !current);
   };
 
   if (!isOpen || !currentVideo) return null;
@@ -116,6 +165,21 @@ const VideoModal: React.FC<VideoModalProps> = ({
           )}
         </div>
 
+        {user && activeProfile && (
+          <button
+            type="button"
+            onClick={() => void toggleFavorite()}
+            aria-pressed={isFavorite}
+            className={`mb-4 rounded-full border px-4 py-2 text-sm font-semibold ${
+              isFavorite
+                ? 'border-red-500 bg-red-600 text-white'
+                : 'border-white/10 bg-white/[0.03] text-gray-300'
+            }`}
+          >
+            {isFavorite ? '♥ Favoritado' : '♡ Adicionar aos favoritos'}
+          </button>
+        )}
+
         {/* Player */}
         <div className="overflow-hidden rounded-2xl border border-white/10 bg-black">
           {youtubeId ? (
@@ -123,6 +187,24 @@ const VideoModal: React.FC<VideoModalProps> = ({
               key={currentVideo.id}
               videoUrl={videoUrl}
               onEnded={handleVideoEnded}
+              onProgress={(positionSeconds, durationSeconds) => {
+                if (!user || !activeProfile) return;
+                const progressPercent =
+                  durationSeconds > 0
+                    ? Math.max(
+                        0,
+                        Math.min(100, (positionSeconds / durationSeconds) * 100),
+                      )
+                    : 0;
+                void saveHistoryItem(user.uid, activeProfile.id, {
+                  videoId: currentVideo.id,
+                  positionSeconds,
+                  durationSeconds,
+                  progressPercent,
+                  completed: false,
+                  updatedAt: Date.now(),
+                });
+              }}
             />
           ) : (
             <div className="flex aspect-video items-center justify-center p-6 text-center">
@@ -212,6 +294,54 @@ const VideoModal: React.FC<VideoModalProps> = ({
                 Próximo
               </button>
             </div>
+
+            {playbackQueue.length > 1 && (
+              <div className="mt-6">
+                <h4 className="mb-3 font-semibold text-white">
+                  Episódios
+                </h4>
+                <div className="grid max-h-72 gap-2 overflow-y-auto pr-1 lg:grid-cols-2">
+                  {playbackQueue.map((episode, episodeIndex) => {
+                    const isCurrent = episode.id === currentVideo.id;
+                    const season = playlist
+                      ? getPlaylistSeason(playlist, episode.id)
+                      : undefined;
+
+                    return (
+                      <button
+                        key={episode.id}
+                        type="button"
+                        onClick={() => handleSelectEpisode(episode)}
+                        aria-current={isCurrent ? 'true' : undefined}
+                        className={`flex items-center gap-3 rounded-xl border p-2 text-left transition ${
+                          isCurrent
+                            ? 'border-red-500/50 bg-red-500/10'
+                            : 'border-white/[0.08] bg-white/[0.03] hover:border-white/20'
+                        }`}
+                      >
+                        <img
+                          src={episode.thumbnail}
+                          alt=""
+                          className="h-16 w-24 shrink-0 rounded-lg object-cover"
+                          loading="lazy"
+                        />
+                        <span className="min-w-0">
+                          <span className="block text-xs text-red-300">
+                            {season?.title
+                              ? `${season.title} · `
+                              : ''}
+                            Episódio {episode.episodeNumber ?? episodeIndex + 1}
+                          </span>
+                          <span className="mt-1 block line-clamp-2 text-sm font-medium text-white">
+                            {episode.title}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Prévia do próximo vídeo */}
             <div className="mt-5">

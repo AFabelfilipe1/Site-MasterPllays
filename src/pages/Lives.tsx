@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { createLiveAuthorization } from '../services/shortContentService';
 
 const twitchChannel = {
   username: 'masterpllays',
@@ -17,6 +18,7 @@ export default function Lives() {
   const navigate = useNavigate();
 
   const [showPlayer, setShowPlayer] = useState(false);
+  const [authorizationMessage, setAuthorizationMessage] = useState('');
 
   // Domínio utilizado pela integração da Twitch.
   const parent = window.location.hostname;
@@ -117,6 +119,53 @@ export default function Lives() {
               </span>
             </div>
           </button>
+        </section>
+
+        <section
+          aria-labelledby="twitch-integration-heading"
+          className="mt-10 rounded-3xl border border-amber-400/15 bg-amber-400/[0.06] p-6"
+        >
+          <h2 id="twitch-integration-heading" className="text-xl font-bold text-white">
+            Integração oficial da Twitch
+          </h2>
+          <p className="mt-2 max-w-3xl text-sm leading-relaxed text-gray-300">
+            O player incorporado está disponível. O estado automático de transmissão,
+            cadastro de canais de amigos e notificações exigem API da Twitch no backend,
+            com Client Secret protegido e atualização periódica a cada cinco minutos.
+            Nenhum estado “ao vivo” fictício é exibido nesta página.
+          </p>
+          {user ? (
+            <button
+              type="button"
+              onClick={() => {
+                void createLiveAuthorization(user)
+                  .then(() => setAuthorizationMessage('Solicitação registrada. Aguarde a aprovação do administrador.'))
+                  .catch((error) =>
+                    setAuthorizationMessage(
+                      error instanceof Error
+                        ? error.message
+                        : 'Não foi possível registrar a solicitação.',
+                    ),
+                  );
+              }}
+              className="mt-4 rounded-full border border-white/10 px-5 py-3 font-semibold text-white"
+            >
+              Solicitar autorização de Live
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigate('/auth')}
+              className="mt-4 rounded-full border border-white/10 px-5 py-3 font-semibold text-white"
+            >
+              Entrar para solicitar autorização
+            </button>
+          )}
+          {authorizationMessage && (
+            <p role="status" className="mt-3 text-sm text-amber-100">
+              {authorizationMessage}
+            </p>
+          )}
         </section>
 
         {/* Player e chat */}
