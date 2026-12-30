@@ -139,6 +139,8 @@ O carregamento público inicia a consulta Firestore sem aguardar o primeiro even
 
 A confirmação de existência/publicação dos documentos no projeto Firebase de produção depende de acesso ao projeto e não foi possível neste ambiente. O inventário e as contagens acima continuam sendo apenas evidência do código e do dry-run documentado, não uma leitura do banco de produção.
 
+As capturas de tela fornecidas durante a auditoria mostram o erro do Firestore `Failed to get document because the client is offline.`. O aplicativo agora classifica essa mensagem como falha de conexão, em vez de erro genérico de consulta; ela indica que o cliente não conseguiu obter o documento, mas não permite distinguir, sozinha, indisponibilidade de rede, configuração ou estado do serviço Firebase.
+
 Próxima etapa recomendada: configurar um projeto Firebase de desenvolvimento, rodar Emulator com testes de Rules e Functions e validar a gravação idempotente antes de ativar o catálogo Firestore no site publicado.
 
 ## Validação da integração no clone isolado

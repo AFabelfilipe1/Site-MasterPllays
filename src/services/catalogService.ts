@@ -140,13 +140,19 @@ export function classifyCatalogError(error: unknown): CatalogLoadError {
   const code = typeof error === 'object' && error !== null && 'code' in error
     ? String(error.code)
     : '';
+  const message = error instanceof Error ? error.message : '';
   if (code === 'permission-denied' || code === 'unauthenticated' || code === 'firestore/permission-denied') {
     return new CatalogLoadError(
       'permission',
       'O Firebase recusou a leitura do catálogo. Verifique as regras e o acesso público configurados.',
     );
   }
-  if (code === 'unavailable' || code === 'deadline-exceeded' || code === 'network-request-failed') {
+  if (
+    code === 'unavailable'
+    || code === 'deadline-exceeded'
+    || code === 'network-request-failed'
+    || /\b(?:offline|network|connection|internet)\b/i.test(message)
+  ) {
     return new CatalogLoadError(
       'connection',
       'Não foi possível conectar ao Firebase. Verifique sua conexão e tente novamente.',
