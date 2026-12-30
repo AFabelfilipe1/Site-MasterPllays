@@ -1,8 +1,10 @@
+
 name: Build and deploy to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -17,21 +19,26 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      # 1. Baixar o código do repositório
+      - name: Checkout repository
+        uses: actions/checkout@v7
 
+      # 2. Configurar Node.js
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
+      # 3. Instalar dependências
       - name: Install dependencies
         run: npm ci
 
+      # 4. Verificar qualidade do código
       - name: Check code
         run: npm run lint
 
+      # 5. Compilar o projeto
       - name: Build site
         run: npm run build
         env:
@@ -43,22 +50,22 @@ jobs:
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
           VITE_FIREBASE_MEASUREMENT_ID: ${{ secrets.VITE_FIREBASE_MEASUREMENT_ID }}
 
-      - name: Publish build to the configured Pages directory
+      # 6. Verificar se a pasta de publicação foi gerada
+      - name: Verify build output
         run: |
-          mkdir -p docs
-          rsync -a --delete dist/ docs/
-          git add -f docs
-          if git diff --cached --quiet; then
-            echo "No changes to the Pages directory."
-          else
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "Deploy site to GitHub Pages"
-            git push origin HEAD:main
+          if [ ! -d "dist" ]; then
+            echo "::error::The dist directory was not generated."
+            exit 1
           fi
 
-      - name: Publish build to gh-pages
-        uses: peaceiris/actions-gh-pages@v4
+          if [ -z "$(find dist -maxdepth 1 -type f -print -quit)" ]; then
+            echo "::error::The dist directory is empty."
+            exit 1
+          fi
+
+      # 7. Publicar no GitHub Pages
+      - name: Deploy to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4.1.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: gh-pages
