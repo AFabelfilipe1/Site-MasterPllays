@@ -27,19 +27,24 @@ import { useCatalog } from './hooks/useCatalog';
 function App() {
   const { pathname } = useLocation();
   const { error, notice, reload } = useCatalog();
-  const globalCatalogError = pathname === '/videos' ? null : error;
+  const catalogPage = pathname === '/'
+    || pathname.startsWith('/video/')
+    || pathname.startsWith('/playlist/')
+    || ['/favoritos', '/colecoes', '/historico'].includes(pathname);
+  const globalCatalogError = catalogPage ? error : null;
+  const globalCatalogNotice = catalogPage ? notice : null;
   return (
     <div className="flex flex-col min-h-screen">
       <Header />
 
       <main className="flex-grow">
-        {(globalCatalogError || notice) && (
+        {(globalCatalogError || globalCatalogNotice) && (
           <div
             role={globalCatalogError ? 'alert' : 'status'}
             className={`mx-auto mt-20 flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 ${globalCatalogError ? 'text-red-200' : 'text-amber-200'}`}
           >
             <p className="rounded-xl border border-white/10 bg-black/60 px-4 py-3 text-sm">
-              {globalCatalogError || notice}
+              {globalCatalogError || globalCatalogNotice}
             </p>
             {globalCatalogError && (
               <button

@@ -319,7 +319,7 @@ const CategoryCard: React.FC<CategoryCardProps> = ({
 const Home: React.FC = () => {
   const { user } = useAuth();
   const { activeProfile } = useProfiles();
-  const { videos, hasMoreVideos, getVideosByIds } = useCatalog();
+  const { videos, hasMoreVideos, getVideosByIds, status: catalogStatus } = useCatalog();
 
   const [selectedVideo, setSelectedVideo] = useState<Video | null>(null);
   const [continueItems, setContinueItems] = useState<
@@ -517,10 +517,18 @@ const Home: React.FC = () => {
 
             <div className="inline-flex rounded-2xl border border-white/10 bg-black/30 px-5 py-3 backdrop-blur-md">
               <p className="text-sm text-gray-300">
-                <span className="font-bold text-red-400">
-                  {videos.length}{hasMoreVideos ? '+' : ''}
-                </span>
-                {' '}vídeos cadastrados na biblioteca
+                {catalogStatus === 'loading' ? (
+                  'Carregando catálogo...'
+                ) : catalogStatus === 'error' ? (
+                  'Catálogo temporariamente indisponível'
+                ) : (
+                  <>
+                    <span className="font-bold text-red-400">
+                      {videos.length}{hasMoreVideos ? '+' : ''}
+                    </span>
+                    {' '}vídeos cadastrados na biblioteca
+                  </>
+                )}
               </p>
             </div>
           </div>
