@@ -1,5 +1,5 @@
 
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, useLocation } from 'react-router-dom';
 
 import Header from './components/Header';
 import Footer from './components/Footer';
@@ -25,21 +25,23 @@ import Admin from './pages/Admin';
 import { useCatalog } from './hooks/useCatalog';
 
 function App() {
+  const { pathname } = useLocation();
   const { error, notice, reload } = useCatalog();
+  const globalCatalogError = pathname === '/videos' ? null : error;
   return (
     <div className="flex flex-col min-h-screen">
       <Header />
 
       <main className="flex-grow">
-        {(error || notice) && (
+        {(globalCatalogError || notice) && (
           <div
-            role={error ? 'alert' : 'status'}
-            className={`mx-auto mt-20 flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 ${error ? 'text-red-200' : 'text-amber-200'}`}
+            role={globalCatalogError ? 'alert' : 'status'}
+            className={`mx-auto mt-20 flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 ${globalCatalogError ? 'text-red-200' : 'text-amber-200'}`}
           >
             <p className="rounded-xl border border-white/10 bg-black/60 px-4 py-3 text-sm">
-              {error || notice}
+              {globalCatalogError || notice}
             </p>
-            {error && (
+            {globalCatalogError && (
               <button
                 type="button"
                 onClick={() => void reload()}

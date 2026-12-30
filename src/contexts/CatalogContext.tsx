@@ -9,7 +9,6 @@ import {
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import type { ContentCategory, Playlist, Video } from '../types';
 import type { CatalogCategory, CatalogGame } from '../types/catalog';
-import { db } from '../firebase';
 import { CatalogContext, type CatalogContextValue } from './CatalogStore';
 import {
   fetchNextPublishedVideos,
@@ -17,14 +16,18 @@ import {
   getPublishedVideoById,
   getPublishedVideosByIds,
   loadFirestoreCatalog,
+  classifyCatalogError,
   subscribeToCatalogMeta,
+  withCatalogTimeout,
 } from '../services/catalogService';
 
 export function CatalogProvider({ children }: { children: ReactNode }) {
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [errorKind, setErrorKind] = useState<CatalogContextValue['errorKind']>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [source, setSource] = useState<'firestore' | 'legacy'>('legacy');
+  const [source, setSource] = useState<'firestore' | 'legacy'>('firestore');
   const [videos, setVideos] = useState<Video[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [categories, setCategories] = useState<ContentCategory[]>([]);
@@ -37,8 +40,10 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
   const reload = useCallback(async () => {
     const generation = ++loadGeneration.current;
+    setStatus('loading');
     setLoading(true);
     setError(null);
+    setErrorKind(null);
     try {
       const result = await loadFirestoreCatalog();
       if (generation !== loadGeneration.current) return;
@@ -51,11 +56,16 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       categoryRecords.current = result.categoryRecords;
       subcategoryNames.current = result.subcategoryNames;
       videoCursor.current = result.videoCursor;
-      setNotice(result.error || null);
+      setNotice(null);
+      setStatus('ready');
     } catch (loadError) {
       if (generation !== loadGeneration.current) return;
-      setError(loadError instanceof Error ? loadError.message : 'Falha ao carregar o catálogo.');
+      const failure = classifyCatalogError(loadError);
+      console.error('Falha ao carregar o catálogo:', loadError);
+      setError(failure.message);
+      setErrorKind(failure.kind);
       setNotice(null);
+      setStatus('error');
     } finally {
       if (generation === loadGeneration.current) setLoading(false);
     }
@@ -63,16 +73,29 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    let initialSnapshotSeen = false;
     const refresh = () => {
       if (active) void reload();
     };
-    const unsubscribe = subscribeToCatalogMeta(refresh, (catalogError) => {
+    const unsubscribe = subscribeToCatalogMeta(() => {
       if (!active) return;
+      if (!initialSnapshotSeen) {
+        initialSnapshotSeen = true;
+        return;
+      }
+      refresh();
+    }, (catalogError) => {
+      if (!active) return;
+      loadGeneration.current += 1;
+      const failure = classifyCatalogError(catalogError);
+      console.error('Falha ao observar o catálogo Firestore:', catalogError);
       setLoading(false);
-      setError(catalogError.message || 'Falha ao observar o catálogo Firestore.');
+      setStatus('error');
+      setError(failure.message);
+      setErrorKind(failure.kind);
       setNotice(null);
     });
-    if (!db || !unsubscribe) refresh();
+    refresh();
     return () => {
       active = false;
       loadGeneration.current += 1;
@@ -83,12 +106,13 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const loadMoreVideos = useCallback(async () => {
     if (source !== 'firestore' || !hasMoreVideos) return;
     setError(null);
+    setErrorKind(null);
     try {
-      const next = await fetchNextPublishedVideos(
-        categoryRecords.current,
-        subcategoryNames.current,
-        videoCursor.current,
-      );
+      const next = await withCatalogTimeout(fetchNextPublishedVideos(
+          categoryRecords.current,
+          subcategoryNames.current,
+          videoCursor.current,
+        ));
       setVideos((current) => {
         const existingIds = new Set(current.map((video) => video.id));
         return [...current, ...next.videos.filter((video) => !existingIds.has(video.id))];
@@ -96,34 +120,50 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       videoCursor.current = next.cursor;
       setHasMoreVideos(next.hasMore);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Não foi possível carregar mais vídeos.');
+      const failure = classifyCatalogError(loadError);
+      setError(failure.message);
+      setErrorKind(failure.kind);
     }
   }, [hasMoreVideos, source]);
 
   const getVideoById = useCallback(async (videoId: string) => {
     const cached = videos.find((video) => video.id === videoId);
     if (cached) return cached;
-    return getPublishedVideoById(videoId, categoryRecords.current, subcategoryNames.current);
+    return withCatalogTimeout(getPublishedVideoById(
+      videoId,
+      categoryRecords.current,
+      subcategoryNames.current,
+    ));
   }, [videos]);
 
   const getPlaylistById = useCallback(async (playlistId: string) => {
     const cached = playlists.find((playlist) => playlist.id === playlistId);
     if (cached) return cached;
-    return getPublishedPlaylistById(playlistId, categoryRecords.current, subcategoryNames.current);
+    return withCatalogTimeout(getPublishedPlaylistById(
+      playlistId,
+      categoryRecords.current,
+      subcategoryNames.current,
+    ));
   }, [playlists]);
 
   const getVideosByIds = useCallback(async (videoIds: string[]) => {
     const cachedVideos = new Map(videos.map((video) => [video.id, video]));
     const missingIds = videoIds.filter((videoId) => !cachedVideos.has(videoId));
     if (!missingIds.length) return videoIds.map((videoId) => cachedVideos.get(videoId)).filter((video): video is Video => Boolean(video));
-    const fetched = await getPublishedVideosByIds(missingIds, categoryRecords.current, subcategoryNames.current);
+    const fetched = await withCatalogTimeout(getPublishedVideosByIds(
+      missingIds,
+      categoryRecords.current,
+      subcategoryNames.current,
+    ));
     fetched.forEach((video) => cachedVideos.set(video.id, video));
     return videoIds.map((videoId) => cachedVideos.get(videoId)).filter((video): video is Video => Boolean(video));
   }, [videos]);
 
   const value = useMemo<CatalogContextValue>(() => ({
+    status,
     loading,
     error,
+    errorKind,
     notice,
     source,
     videos,
@@ -137,7 +177,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     getPlaylistById,
     getVideosByIds,
   }), [
-    loading, error, notice, source, videos, playlists, categories, games,
+    status, loading, error, errorKind, notice, source, videos, playlists, categories, games,
     hasMoreVideos, loadMoreVideos, reload, getVideoById, getPlaylistById,
     getVideosByIds,
   ]);

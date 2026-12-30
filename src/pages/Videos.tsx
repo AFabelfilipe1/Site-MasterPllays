@@ -239,7 +239,11 @@ const Videos: React.FC = () => {
     playlists,
     categories,
     games,
+    status: catalogStatus,
     loading: catalogLoading,
+    error: catalogError,
+    errorKind: catalogErrorKind,
+    reload,
     hasMoreVideos,
     loadMoreVideos,
   } = useCatalog();
@@ -294,7 +298,7 @@ const Videos: React.FC = () => {
   const handleSelectVideo = (
     video: Video,
     playlistVideos: Video[],
-    playlist: Playlist,
+    playlist: Playlist | null,
   ) => {
     setSelectedPlaylistVideos(playlistVideos);
     setSelectedPlaylist(playlist);
@@ -497,16 +501,47 @@ const Videos: React.FC = () => {
       .filter((item) => item.playlists.length > 0);
   }, [filteredPlaylists, selectedCategory, getCategoryByLabel, getCategoryByLegacyValue]);
 
+  const standaloneVideos = useMemo(() => {
+    const associatedIds = new Set(
+      playlists.flatMap((playlist) => getVideoIdQueue(playlist)),
+    );
+    const normalizedTerm = normalizeSearch(searchTerm);
+    return videos.filter((video) => {
+      if (associatedIds.has(video.id)) return false;
+      if (selectedCategory !== 'Todos' && video.category !== dataCategory) return false;
+      if (selectedSubcategory && video.subcategory !== selectedSubcategory) return false;
+      if (!normalizedTerm) return true;
+      return [
+        video.title,
+        video.description ?? '',
+        video.creator ?? '',
+        ...(video.tags ?? []),
+      ].some((value) => normalizeSearch(value).includes(normalizedTerm));
+    });
+  }, [videos, playlists, searchTerm, selectedCategory, selectedSubcategory, dataCategory]);
+
   // ====================================================
   // RESULTADOS DA BIBLIOTECA
   // ====================================================
 
   const totalPlaylists = filteredPlaylists.length;
 
-  const totalVideos = filteredPlaylists.reduce(
-    (total, item) => total + item.videos.length,
-    0
+  const totalVideos = new Set([
+    ...filteredPlaylists.flatMap((item) => item.videos.map((video) => video.id)),
+    ...standaloneVideos.map((video) => video.id),
+  ]).size;
+  const catalogIsEmpty = videos.length === 0 && playlists.length === 0;
+  const hasActiveFilters = Boolean(
+    searchTerm.trim() || selectedCategory !== 'Todos' || selectedSubcategory,
   );
+
+  const catalogErrorTitle: Record<NonNullable<typeof catalogErrorKind>, string> = {
+    configuration: 'Firebase não configurado',
+    permission: 'Acesso ao catálogo negado',
+    connection: 'Falha de conexão',
+    timeout: 'Tempo limite excedido',
+    query: 'Falha na consulta do catálogo',
+  };
 
   // ====================================================
   // INTERFACE
@@ -682,10 +717,26 @@ const Videos: React.FC = () => {
         ============================================ */}
 
         {catalogLoading ? (
-          <section className="rounded-3xl border border-white/[0.08] bg-white/[0.025] px-4 py-16 text-center text-gray-400">
+          <section role="status" aria-live="polite" className="rounded-3xl border border-white/[0.08] bg-white/[0.025] px-4 py-16 text-center text-gray-400">
             Carregando catálogo...
           </section>
-        ) : categoriesWithPlaylists.length > 0 ? (
+        ) : catalogStatus === 'error' ? (
+          <section role="alert" className="rounded-3xl border border-red-500/20 bg-red-950/20 px-4 py-12 text-center">
+            <h2 className="mb-2 text-xl font-bold text-white">
+              {catalogErrorKind ? catalogErrorTitle[catalogErrorKind] : 'Não foi possível carregar o catálogo'}
+            </h2>
+            <p className="mx-auto max-w-2xl text-sm text-gray-300">
+              {catalogError || 'O carregamento foi interrompido. Tente novamente.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => void reload()}
+              className="mt-6 rounded-full bg-red-600 px-6 py-3 font-semibold text-white transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+            >
+              Tentar novamente
+            </button>
+          </section>
+        ) : categoriesWithPlaylists.length > 0 || standaloneVideos.length > 0 ? (
           <div className="space-y-10">
 
             {categoriesWithPlaylists.map(
@@ -724,21 +775,39 @@ const Videos: React.FC = () => {
                       )
                     )}
 
-                    {hasMoreVideos && (
-                      <div className="mt-8 text-center">
-                        <button
-                          type="button"
-                          onClick={() => void loadMoreVideos()}
-                          className="rounded-full border border-white/15 px-5 py-3 text-sm font-semibold text-white hover:bg-white/10"
-                        >
-                          Carregar mais vídeos
-                        </button>
-                      </div>
-                    )}
                   </div>
 
                 </section>
               )
+            )}
+
+            {standaloneVideos.length > 0 && (
+              <section aria-label="Vídeos">
+                <h2 className="mb-5 text-xl font-bold text-white sm:text-2xl">
+                  Vídeos
+                </h2>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {standaloneVideos.map((video) => (
+                    <VideoCard
+                      key={video.id}
+                      video={video}
+                      onSelect={(selectedVideo) => handleSelectVideo(selectedVideo, [], null)}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {hasMoreVideos && (
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => void loadMoreVideos()}
+                  className="rounded-full border border-white/15 px-5 py-3 text-sm font-semibold text-white hover:bg-white/10"
+                >
+                  Carregar mais vídeos
+                </button>
+              </div>
             )}
 
           </div>
@@ -773,24 +842,27 @@ const Videos: React.FC = () => {
             </svg>
 
             <h2 className="mb-2 text-xl font-bold text-white">
-              Nenhuma playlist encontrada
+              {catalogIsEmpty ? 'Nenhum conteúdo publicado' : 'Nenhum conteúdo encontrado'}
             </h2>
 
             <p className="mx-auto max-w-md text-sm text-gray-400">
-              Não encontramos vídeos ou playlists correspondentes
-              à sua pesquisa. Tente modificar os filtros.
+              {catalogIsEmpty
+                ? 'A consulta ao catálogo foi concluída, mas não há vídeos ou playlists publicados.'
+                : 'Não encontramos vídeos ou playlists correspondentes à sua pesquisa. Tente modificar os filtros.'}
             </p>
 
-            <button
-              type="button"
-              onClick={() => {
-                setSearchTerm('');
-                handleCategoryChange('Todos');
-              }}
-              className="mt-6 rounded-full bg-red-600 px-6 py-3 font-semibold text-white shadow-lg shadow-red-950/30 transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
-            >
-              Limpar filtros
-            </button>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm('');
+                  handleCategoryChange('Todos');
+                }}
+                className="mt-6 rounded-full bg-red-600 px-6 py-3 font-semibold text-white shadow-lg shadow-red-950/30 transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+              >
+                Limpar filtros
+              </button>
+            )}
           </section>
         )}
 

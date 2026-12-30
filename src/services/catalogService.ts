@@ -11,22 +11,30 @@ import {
   startAfter,
   where,
   type DocumentData,
+  type Firestore,
   type QueryDocumentSnapshot,
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { ContentCategory, Playlist, Season, Video } from '../types';
 import type { CatalogCategory, CatalogGame } from '../types/catalog';
-import {
-  CONTENT_CATEGORIES,
-  PLAYLISTS,
-  VIDEOS,
-} from '../types/data';
 import { db } from '../firebase';
 
 const PAGE_SIZE = 100;
+const CATALOG_REQUEST_TIMEOUT_MS = 15_000;
 const YOUTUBE_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
 
 export type CatalogSource = 'firestore' | 'legacy';
+export type CatalogErrorKind = 'configuration' | 'permission' | 'connection' | 'timeout' | 'query';
+
+export class CatalogLoadError extends Error {
+  constructor(
+    readonly kind: CatalogErrorKind,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'CatalogLoadError';
+  }
+}
 
 export interface CatalogSnapshot {
   source: CatalogSource;
@@ -40,9 +48,7 @@ export interface CatalogSnapshot {
   subcategoryNames: Map<string, string>;
 }
 
-export interface CatalogLoadResult extends CatalogSnapshot {
-  error?: string;
-}
+export type CatalogLoadResult = CatalogSnapshot;
 
 function timestampToNumber(value: unknown): number {
   if (typeof value === 'number') return value;
@@ -111,18 +117,51 @@ function normalizeVideo(
   };
 }
 
-function legacySnapshot(): CatalogSnapshot {
-  return {
-    source: 'legacy',
-    videos: VIDEOS,
-    playlists: PLAYLISTS,
-    categories: CONTENT_CATEGORIES,
-    games: [],
-    hasMoreVideos: false,
-    videoCursor: null,
-    categoryRecords: [],
-    subcategoryNames: new Map(),
-  };
+export async function withCatalogTimeout<T>(
+  request: Promise<T>,
+  timeoutMs = CATALOG_REQUEST_TIMEOUT_MS,
+): Promise<T> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const timeoutRequest = new Promise<never>((_, reject) => {
+    timeout = setTimeout(() => {
+      reject(new CatalogLoadError(
+        'timeout',
+        'A consulta ao catálogo excedeu 15 segundos.',
+      ));
+    }, timeoutMs);
+  });
+  return Promise.race([request, timeoutRequest]).finally(() => {
+    if (timeout) clearTimeout(timeout);
+  });
+}
+
+export function classifyCatalogError(error: unknown): CatalogLoadError {
+  if (error instanceof CatalogLoadError) return error;
+  const code = typeof error === 'object' && error !== null && 'code' in error
+    ? String(error.code)
+    : '';
+  if (code === 'permission-denied' || code === 'unauthenticated' || code === 'firestore/permission-denied') {
+    return new CatalogLoadError(
+      'permission',
+      'O Firebase recusou a leitura do catálogo. Verifique as regras e o acesso público configurados.',
+    );
+  }
+  if (code === 'unavailable' || code === 'deadline-exceeded' || code === 'network-request-failed') {
+    return new CatalogLoadError(
+      'connection',
+      'Não foi possível conectar ao Firebase. Verifique sua conexão e tente novamente.',
+    );
+  }
+  if (code === 'failed-precondition' || code === 'invalid-argument' || code === 'not-found') {
+    return new CatalogLoadError(
+      'query',
+      'A consulta ao catálogo falhou. Verifique a coleção, os campos e os índices configurados.',
+    );
+  }
+  return new CatalogLoadError(
+    'query',
+    'Não foi possível consultar o catálogo. Tente novamente e verifique a configuração do Firestore.',
+  );
 }
 
 export async function fetchNextPublishedVideos(
@@ -152,14 +191,26 @@ export async function fetchNextPublishedVideos(
 }
 
 export async function loadFirestoreCatalog(): Promise<CatalogLoadResult> {
-  if (!db) return { ...legacySnapshot(), error: 'Firebase não está configurado; exibindo o catálogo TypeScript legado.' };
-  const firestore = db;
+  if (!db) {
+    throw new CatalogLoadError(
+      'configuration',
+      'Firebase não está configurado para este build; o catálogo publicado não pode ser consultado.',
+    );
+  }
+  try {
+    return await withCatalogTimeout(loadCatalogSnapshot(db));
+  } catch (error) {
+    throw classifyCatalogError(error);
+  }
+}
+
+async function loadCatalogSnapshot(firestore: Firestore): Promise<CatalogLoadResult> {
   const meta = await getDoc(doc(firestore, 'catalogMeta', 'current'));
   if (!meta.exists() || meta.get('status') !== 'ready') {
-    return {
-      ...legacySnapshot(),
-      error: 'A migração Firestore ainda não está ativa; exibindo o catálogo TypeScript legado.',
-    };
+    throw new CatalogLoadError(
+      'query',
+      'O catálogo Firestore ainda não está ativo. A migração precisa ser concluída e validada antes da publicação.',
+    );
   }
 
   const [categorySnapshot, subcategorySnapshot, gameSnapshot, playlistSnapshot] = await Promise.all([
@@ -293,11 +344,13 @@ export async function getPublishedVideoById(
   categories: CatalogCategory[],
   subcategories: Map<string, string>,
 ): Promise<Video | null> {
-  if (!db) return VIDEOS.find((video) => video.id === videoId) || null;
+  if (!db) {
+    throw new CatalogLoadError('configuration', 'Firebase não está configurado para este build.');
+  }
   const firestore = db;
   const meta = await getDoc(doc(firestore, 'catalogMeta', 'current'));
   if (!meta.exists() || meta.get('status') !== 'ready') {
-    return VIDEOS.find((video) => video.id === videoId) || null;
+    throw new CatalogLoadError('query', 'O catálogo Firestore ainda não está ativo.');
   }
   const snapshot = await getDoc(doc(firestore, 'videos', videoId));
   if (!snapshot.exists()) return null;
@@ -309,11 +362,13 @@ export async function getPublishedPlaylistById(
   categories: CatalogCategory[],
   subcategories: Map<string, string>,
 ): Promise<Playlist | null> {
-  if (!db) return PLAYLISTS.find((playlist) => playlist.id === playlistId) || null;
+  if (!db) {
+    throw new CatalogLoadError('configuration', 'Firebase não está configurado para este build.');
+  }
   const firestore = db;
   const meta = await getDoc(doc(firestore, 'catalogMeta', 'current'));
   if (!meta.exists() || meta.get('status') !== 'ready') {
-    return PLAYLISTS.find((playlist) => playlist.id === playlistId) || null;
+    throw new CatalogLoadError('query', 'O catálogo Firestore ainda não está ativo.');
   }
   const snapshot = await getDoc(doc(firestore, 'playlists', playlistId));
   if (!snapshot.exists()) return null;
@@ -361,11 +416,13 @@ export async function getPublishedVideosByIds(
   categories: CatalogCategory[],
   subcategories: Map<string, string>,
 ): Promise<Video[]> {
-  if (!db) return VIDEOS.filter((video) => videoIds.includes(video.id));
+  if (!db) {
+    throw new CatalogLoadError('configuration', 'Firebase não está configurado para este build.');
+  }
   const firestore = db;
   const meta = await getDoc(doc(firestore, 'catalogMeta', 'current'));
   if (!meta.exists() || meta.get('status') !== 'ready') {
-    return VIDEOS.filter((video) => videoIds.includes(video.id));
+    throw new CatalogLoadError('query', 'O catálogo Firestore ainda não está ativo.');
   }
   const uniqueIds = [...new Set(videoIds)];
   const snapshots = await Promise.all(

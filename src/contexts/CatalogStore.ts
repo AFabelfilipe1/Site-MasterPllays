@@ -1,10 +1,13 @@
 import { createContext } from 'react';
 import type { ContentCategory, Playlist, Video } from '../types';
 import type { CatalogGame } from '../types/catalog';
+import type { CatalogErrorKind } from '../services/catalogService';
 
 export interface CatalogContextValue {
+  status: 'loading' | 'ready' | 'error';
   loading: boolean;
   error: string | null;
+  errorKind: CatalogErrorKind | null;
   notice: string | null;
   source: 'firestore' | 'legacy';
   videos: Video[];

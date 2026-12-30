@@ -79,7 +79,7 @@ Estados de vídeo e playlist: `draft`, `published`, `unpublished`, `archived`. U
 - `catalogService.ts` centraliza as leituras públicas, normaliza documentos para os tipos existentes, valida publicação, limita a página inicial a 100 vídeos e oferece busca por ID e carregamento incremental.
 - `videoService.ts`, `categoryService.ts`, `subcategoryService.ts`, `gameService.ts`, `playlistService.ts`, `seasonService.ts` e `episodeService.ts` expõem operações administrativas específicas sobre as Cloud Functions protegidas.
 - `CatalogContext` assina `catalogMeta/current`. Mudanças de revisão feitas pelo backend recarregam o catálogo. As páginas Home, Vídeos, detalhes de vídeo e playlist, biblioteca pessoal, favoritos, histórico e progresso usam o catálogo do contexto.
-- Sem configuração Firebase ou antes de `catalogMeta/current.status == "ready"`, a compatibilidade é explicitamente temporária e usa os exports legados filtrados `VIDEOS` e `PLAYLISTS`; a página mostra um aviso. Erros de leitura do Firestore aparecem como erro, sem fallback silencioso.
+- O catálogo não usa os exports TypeScript legados como substituto de dados do Firestore. Sem configuração Firebase ou antes de `catalogMeta/current.status == "ready"`, a interface apresenta o erro correspondente; não exibe dados de demonstração como conteúdo publicado.
 - O site ainda não carrega tudo de uma vez. A pesquisa de vídeos cobre os registros já carregados; em catálogos acima de 100, use “Carregar mais vídeos”. As listagens administrativas oferecem paginação.
 
 ## Painel e backend administrativo
@@ -132,6 +132,12 @@ Limitações/pendências:
 - Executar e revisar o dry-run com a configuração real; depois aprovar explicitamente a migração e validar a leitura dos documentos gravados.
 - Os 12 itens sem URL de reprodução permanecem como rascunho até que um endereço compatível seja fornecido e validado.
 - Um ID YouTube sintaticamente válido não garante que o vídeo esteja público/disponível.
+
+## Auditoria de carregamento e catálogo
+
+O carregamento público inicia a consulta Firestore sem aguardar o primeiro evento do listener de `catalogMeta/current`. Leituras públicas têm limite de 15 segundos, encerram o estado de carregamento em falha e são classificadas como configuração, permissão, conexão, timeout ou consulta. A interface oferece nova tentativa; uma consulta concluída sem documentos publicados é exibida como catálogo vazio, não como erro nem como conteúdo de fallback. O SDK Web não expõe cancelamento para `getDocs`; resultados de tentativas antigas são ignorados pelo identificador de geração do contexto.
+
+A confirmação de existência/publicação dos documentos no projeto Firebase de produção depende de acesso ao projeto e não foi possível neste ambiente. O inventário e as contagens acima continuam sendo apenas evidência do código e do dry-run documentado, não uma leitura do banco de produção.
 
 Próxima etapa recomendada: configurar um projeto Firebase de desenvolvimento, rodar Emulator com testes de Rules e Functions e validar a gravação idempotente antes de ativar o catálogo Firestore no site publicado.
 
