@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   documentId,
+  enableNetwork,
   getDoc,
   getDocs,
   limit,
@@ -204,7 +205,10 @@ export async function loadFirestoreCatalog(): Promise<CatalogLoadResult> {
     );
   }
   try {
-    return await withCatalogTimeout(loadCatalogSnapshot(db));
+    return await withCatalogTimeout((async () => {
+      await enableNetwork(db);
+      return loadCatalogSnapshot(db);
+    })());
   } catch (error) {
     throw classifyCatalogError(error);
   }

@@ -103,6 +103,15 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     };
   }, [reload]);
 
+  useEffect(() => {
+    if (errorKind !== 'connection') return undefined;
+    const retryWhenOnline = () => {
+      void reload();
+    };
+    window.addEventListener('online', retryWhenOnline);
+    return () => window.removeEventListener('online', retryWhenOnline);
+  }, [errorKind, reload]);
+
   const loadMoreVideos = useCallback(async () => {
     if (source !== 'firestore' || !hasMoreVideos) return;
     setError(null);
