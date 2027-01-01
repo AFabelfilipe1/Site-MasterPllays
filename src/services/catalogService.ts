@@ -125,6 +125,32 @@ function legacySnapshot(): CatalogSnapshot {
   };
 }
 
+export function getLegacyCatalogSnapshot(): CatalogSnapshot {
+  return legacySnapshot();
+}
+
+export function isCatalogBackendUnavailable(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+
+  const code = 'code' in error && typeof error.code === 'string'
+    ? error.code.replace(/^firestore\//, '')
+    : '';
+  const message = 'message' in error && typeof error.message === 'string'
+    ? error.message
+    : '';
+
+  return [
+    'deadline-exceeded',
+    'failed-precondition',
+    'network-request-failed',
+    'not-found',
+    'permission-denied',
+    'unauthenticated',
+    'unavailable',
+  ].includes(code)
+    || /database.+not found|client is offline|network error|failed to fetch/i.test(message);
+}
+
 export async function fetchNextPublishedVideos(
   categories: CatalogCategory[],
   subcategories: Map<string, string>,
@@ -209,6 +235,13 @@ export async function loadFirestoreCatalog(): Promise<CatalogLoadResult> {
   }));
   const categoryIndex = buildCategoryIndex(categories);
   const videoPage = await fetchNextPublishedVideos(categories, subcategoryNames, null);
+  if (!videoPage.videos.length) {
+    return {
+      ...legacySnapshot(),
+      error: 'O Firestore não retornou vídeos publicados válidos; exibindo o vídeo local do Minecraft.',
+    };
+  }
+
   const rawPlaylists = playlistSnapshot.docs.map((item) => ({ id: item.id, data: item.data() }));
   const playlistDetails = await Promise.all(rawPlaylists.map(async ({ id, data }) => {
     const [seasonsSnapshot, episodesSnapshot] = await Promise.all([
